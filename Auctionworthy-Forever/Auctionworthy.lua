@@ -26,6 +26,7 @@ local defaultOptions = {
 	selfCheck = false,
 	showBagTags = false,
 	waylaidInfo = false,
+	tooltipCombatCheck = false,
 	showAllGatherProfessions = false,
 	collapseGatherHerbs = false,
 	collapseGatherOre = false,
@@ -109,10 +110,21 @@ local function SkipClicks()
 	return InCombat() or PlayerDead()
 end
 
+-- Tooltip lines only. Combat Check off still skips dead/ghost.
+local function SkipTooltip()
+	if PlayerDead() then
+		return true
+	end
+	if options.tooltipCombatCheck == false then
+		return false
+	end
+	return InCombat()
+end
+
 -- Same as WaylaidCost / Auctionator: wrapped AddLine, no Show.
 -- Combat / dead / ghost: skip (layout numbers and flags can be secret).
 function Auctionworthy:TipLine(tooltip, text, r, g, b)
-	if SkipClicks() then
+	if SkipTooltip() then
 		return false
 	end
 	if not tooltip or not tooltip.AddLine then
@@ -161,7 +173,7 @@ local function OwnedByMinimap(tooltip)
 end
 
 local function RestoreItemWrap(tooltip)
-	if SkipClicks() then
+	if SkipTooltip() then
 		return
 	end
 	if not tooltip or OwnedByMinimap(tooltip) then
@@ -175,6 +187,9 @@ local function RestoreItemWrap(tooltip)
 		return
 	end
 	local n = tooltip.NumLines and tooltip:NumLines() or 0
+	if Secret(n) then
+		return
+	end
 	for i = 1, n do
 		local fs = _G[name .. "TextLeft" .. i]
 		if fs then
@@ -865,6 +880,46 @@ local function ItemInfo(itemLink)
 		vendorPrice = Auctionworthy:VendorSellPrice(vendorPrice, classID, subclassID, itemType, subType)
 	end
 	return name, link, quality, ilvl, minLevel, itemType, subType, stackSize, equipLoc, texture, vendorPrice, classID, subclassID, bindType
+end
+
+-- Worn gear does not stack. White AH rows still default to x20; use slot, not quality.
+local EQUIP_UNIQUE = {
+	INVTYPE_HEAD = true,
+	INVTYPE_NECK = true,
+	INVTYPE_SHOULDER = true,
+	INVTYPE_BODY = true,
+	INVTYPE_CHEST = true,
+	INVTYPE_ROBE = true,
+	INVTYPE_WAIST = true,
+	INVTYPE_LEGS = true,
+	INVTYPE_FEET = true,
+	INVTYPE_WRIST = true,
+	INVTYPE_HAND = true,
+	INVTYPE_FINGER = true,
+	INVTYPE_TRINKET = true,
+	INVTYPE_CLOAK = true,
+	INVTYPE_WEAPON = true,
+	INVTYPE_SHIELD = true,
+	INVTYPE_2HWEAPON = true,
+	INVTYPE_WEAPONMAINHAND = true,
+	INVTYPE_WEAPONOFFHAND = true,
+	INVTYPE_HOLDABLE = true,
+	INVTYPE_RANGED = true,
+	INVTYPE_RANGEDRIGHT = true,
+	INVTYPE_TABARD = true,
+	INVTYPE_RELIC = true,
+}
+
+local function UniqueEquipItem(stackSize, equipLoc, classID)
+	if type(equipLoc) == "string" and not Secret(equipLoc) and EQUIP_UNIQUE[equipLoc] then
+		return true
+	end
+	classID = tonumber(classID)
+	if classID == 2 or classID == 4 then
+		return true
+	end
+	stackSize = tonumber(stackSize)
+	return stackSize == 1
 end
 
 -- Forever bindType: 0 none, 1 pickup, 2 equip, 3 use, 4 quest.
@@ -2327,7 +2382,7 @@ function Auctionworthy:IsMerchantTooltip(tooltip)
 end
 
 local function updateAuctionSellTooltip(tooltip, itemLink, emptyCrate, afterFill)
-	local _, _, _, _, _, _, _, stackSize, _, _, vendorPrice, _, _, bindType = ItemInfo(itemLink)
+	local _, _, _, _, _, _, _, stackSize, equipLoc, _, vendorPrice, classID, _, bindType = ItemInfo(itemLink)
 	local merchantTip = IsMerchantTooltip(tooltip)
 	if not merchantTip then
 		if isSoulboundTooltip(tooltip) then
@@ -2467,7 +2522,10 @@ local function updateAuctionSellTooltip(tooltip, itemLink, emptyCrate, afterFill
 		hoveredCount = hoveredCount or 1
 	else
 		hoveredCount = CurrentStackCount(tooltip)
-		if (not hoveredCount or hoveredCount < 1) and tooltipMoney and vendorPrice > 0 and tooltipMoney >= vendorPrice then
+		local unique = UniqueEquipItem(stackSize, equipLoc, classID)
+		if unique then
+			hoveredCount = 1
+		elseif (not hoveredCount or hoveredCount < 1) and tooltipMoney and vendorPrice > 0 and tooltipMoney >= vendorPrice then
 			local inferred = math.floor((tooltipMoney / vendorPrice) + 0.01)
 			if inferred >= 1 then
 				hoveredCount = inferred
@@ -2678,7 +2736,7 @@ local function updateTooltip(tooltip, itemLink, data)
 		end
 		return
 	end
-	if SkipClicks() then
+	if SkipTooltip() then
 		return
 	end
 	if not tooltip or not itemLink or Secret(itemLink) then
@@ -4754,6 +4812,10 @@ end
 
 function Auctionworthy:SkipClicks()
 	return SkipClicks()
+end
+
+function Auctionworthy:SkipTooltip()
+	return SkipTooltip()
 end
 
 function Auctionworthy:IsLocalPlayer(name)

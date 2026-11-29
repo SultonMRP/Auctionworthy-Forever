@@ -180,7 +180,7 @@ function Auctionworthy:WritQueryLines(link, qty)
 end
 
 function Auctionworthy:UpdateWritTooltip(tooltip, data)
-	if Auctionworthy.SkipClicks and Auctionworthy:SkipClicks() then
+	if Auctionworthy.SkipTooltip and Auctionworthy:SkipTooltip() then
 		return
 	end
 	if not Auctionworthy.WaylaidInfo or not Auctionworthy:WaylaidInfo() then

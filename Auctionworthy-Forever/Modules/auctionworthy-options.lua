@@ -11,6 +11,7 @@ local GENERAL_CHECKS = {
 }
 
 local TOOLTIP_CHECKS = {
+	{ label = "Combat Check", key = "tooltipCombatCheck", color = { 1, 0.5, 0 } },
 	{ label = "Show Auction Costs", key = "showAuctionCosts" },
 	{ label = "Show Auction Price", key = "showAuctionPrice" },
 	{ label = "Show Profit/Loss Options", key = "showProfitOptions" },
@@ -48,6 +49,9 @@ local function AddChecks(parent, last, list)
 		local label = _G[cb:GetName() .. "Text"]
 		label:SetFontObject(GameFontHighlight)
 		label:SetText(checkbox.label)
+		if type(checkbox.color) == "table" then
+			label:SetTextColor(checkbox.color[1], checkbox.color[2], checkbox.color[3])
+		end
 		cb.optionKey = checkbox.key
 		cb:SetChecked(OptionOn(checkbox.key))
 		cb:SetScript("OnClick", function(self)
