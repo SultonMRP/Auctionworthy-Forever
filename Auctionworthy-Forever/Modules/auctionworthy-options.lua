@@ -12,6 +12,7 @@ local GENERAL_CHECKS = {
 
 local TOOLTIP_CHECKS = {
 	{ label = "Combat Check", key = "tooltipCombatCheck", color = { 1, 0.5, 0 } },
+	{ label = "Process gray quality items", key = "processGrayQuality" },
 	{ label = "Show Auction Costs", key = "showAuctionCosts" },
 	{ label = "Show Auction Price", key = "showAuctionPrice" },
 	{ label = "Show Profit/Loss Options", key = "showProfitOptions" },
@@ -60,7 +61,7 @@ local function AddChecks(parent, last, list)
 				return
 			end
 			Auctionworthy:SetOption(self.optionKey, checked and true or false)
-			if self.optionKey == "showBagTags" and Auctionworthy.RefreshBagTags then
+			if (self.optionKey == "showBagTags" or self.optionKey == "processGrayQuality") and Auctionworthy.RefreshBagTags then
 				Auctionworthy:RefreshBagTags()
 			end
 			if (self.optionKey == "showAllGatherProfessions" or self.optionKey == "showGatherList") and Auctionworthy.RefreshGatherSnapshot then

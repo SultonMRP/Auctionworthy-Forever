@@ -35,6 +35,7 @@ local defaultOptions = {
 	gatherListScale = 1,
 	gatherListAlpha = 1,
 	ignoreQuestionRequests = false,
+	processGrayQuality = false,
 	worthyScanAt = 0,
 	shareModifier = "ALT",
 }
@@ -909,6 +910,18 @@ local EQUIP_UNIQUE = {
 	INVTYPE_TABARD = true,
 	INVTYPE_RELIC = true,
 }
+
+local function SkipGray(itemLink)
+	if options.processGrayQuality then
+		return false
+	end
+	local _, _, quality = ItemInfo(itemLink)
+	if Secret(quality) then
+		return false
+	end
+	quality = tonumber(quality)
+	return quality == 0
+end
 
 local function UniqueEquipItem(stackSize, equipLoc, classID)
 	if type(equipLoc) == "string" and not Secret(equipLoc) and EQUIP_UNIQUE[equipLoc] then
@@ -2382,6 +2395,9 @@ function Auctionworthy:IsMerchantTooltip(tooltip)
 end
 
 local function updateAuctionSellTooltip(tooltip, itemLink, emptyCrate, afterFill)
+	if SkipGray(itemLink) then
+		return false
+	end
 	local _, _, _, _, _, _, _, stackSize, equipLoc, _, vendorPrice, classID, _, bindType = ItemInfo(itemLink)
 	local merchantTip = IsMerchantTooltip(tooltip)
 	if not merchantTip then
@@ -3840,6 +3856,9 @@ local function ItemSellLine(itemLink, qty)
 	qty = tonumber(qty) or 1
 	if qty < 1 then
 		qty = 1
+	end
+	if SkipGray(itemLink) then
+		return
 	end
 	local loaded, vendorPrice, classID, bindType = SellItemFacts(itemLink)
 	local pricedLink = itemLink
