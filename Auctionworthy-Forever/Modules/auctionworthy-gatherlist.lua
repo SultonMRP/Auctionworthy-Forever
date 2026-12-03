@@ -15,6 +15,7 @@ local SECTIONS = {
 local panel
 local headers = {}
 local lines = {}
+local measure
 local lineCount = 0
 local pendingUpdate = false
 local headerDrag
@@ -65,6 +66,100 @@ end
 
 local function OptionOn(key)
 	return Auctionworthy:GetOption(key) and true or false
+end
+
+local function MoneyText(copper)
+	if Auctionworthy.FormatChatMoney then
+		local ok, text = pcall(Auctionworthy.FormatChatMoney, Auctionworthy, copper)
+		if ok and type(text) == "string" and text ~= "" then
+			return text
+		end
+	end
+	local value = math.floor(tonumber(copper) or 0)
+	if value <= 0 then
+		return "0c"
+	end
+	local gold = math.floor(value / 10000)
+	local silver = math.floor((value % 10000) / 100)
+	local cop = value % 100
+	local parts = {}
+	if gold > 0 then
+		parts[#parts + 1] = gold .. "g"
+	end
+	if silver > 0 then
+		parts[#parts + 1] = silver .. "s"
+	end
+	if cop > 0 or #parts == 0 then
+		parts[#parts + 1] = cop .. "c"
+	end
+	return table.concat(parts, " ")
+end
+
+local function SectionTotalText(rows)
+	if type(rows) ~= "table" then
+		return
+	end
+	local ahSum = 0
+	local profitSum = 0
+	local anyAh = false
+	local anyProfit = false
+	for i = 1, #rows do
+		local row = rows[i]
+		if row then
+			if type(row.total) == "number" then
+				ahSum = ahSum + row.total
+				anyAh = true
+			end
+			if type(row.profit) == "number" then
+				profitSum = profitSum + row.profit
+				anyProfit = true
+			end
+		end
+	end
+	if not anyAh then
+		return
+	end
+	if not anyProfit then
+		profitSum = 0
+	end
+	return MoneyText(ahSum) .. " (" .. MoneyText(profitSum) .. ")"
+end
+
+local function SnapshotMaxLeft(wa)
+	local maxLeft = 0
+	if type(wa) ~= "table" then
+		return maxLeft
+	end
+	local keys = { "herbs", "ores", "leathers", "skins" }
+	for k = 1, #keys do
+		local rows = wa[keys[k]]
+		if type(rows) == "table" then
+			for i = 1, #rows do
+				local name = rows[i] and rows[i].name
+				local count = rows[i] and rows[i].count
+				if type(name) == "string" then
+					local left = string.format("%s (%d)", name, tonumber(count) or 0)
+					if #left > maxLeft then
+						maxLeft = #left
+					end
+				end
+			end
+		end
+	end
+	return maxLeft
+end
+
+-- Same prefix as a gather row: 16px icon, name column, two spaces, then AH price.
+local function PriceColumnX(maxLeft)
+	if not measure or not maxLeft or maxLeft < 1 then
+		return 0
+	end
+	measure:SetText("|T134400:16:16:0:0|t " .. string.rep(" ", maxLeft) .. "  ")
+	local w = measure:GetStringWidth()
+	if Secret(w) then
+		return 0
+	end
+	return tonumber(w) or 0
 end
 
 local function KeepBehind()
@@ -182,6 +277,19 @@ local function EnsurePanel()
 		fs:SetPoint("TOPLEFT", btn, "TOPLEFT", 0, 0)
 		fs:SetTextColor(1, 0.82, 0)
 		btn.label = fs
+		local totalWord = btn:CreateFontString(nil, "OVERLAY")
+		ApplyFont(totalWord, FONT_SIZE, "OUTLINE")
+		totalWord:SetJustifyH("RIGHT")
+		totalWord:SetTextColor(1, 0.82, 0)
+		totalWord:SetText("Total: ")
+		totalWord:Hide()
+		btn.totalWord = totalWord
+		local total = btn:CreateFontString(nil, "OVERLAY")
+		ApplyFont(total, FONT_SIZE, "OUTLINE")
+		total:SetJustifyH("LEFT")
+		total:SetTextColor(1, 1, 1)
+		total:Hide()
+		btn.total = total
 		btn.spec = spec
 		btn:SetScript("OnMouseDown", function()
 			if ListBlocked() or not CtrlDown() then
@@ -213,6 +321,10 @@ local function EnsurePanel()
 		end)
 		headers[i] = btn
 	end
+	measure = panel:CreateFontString(nil, "OVERLAY")
+	ApplyFont(measure, FONT_SIZE, "OUTLINE")
+	measure:SetJustifyH("LEFT")
+	measure:Hide()
 	return panel
 end
 
@@ -265,6 +377,7 @@ function Auctionworthy:UpdateGatherList()
 	end
 	local used = 1
 	local y = 0
+	local priceX = PriceColumnX(SnapshotMaxLeft(wa))
 	for i = 1, #SECTIONS do
 		local spec = SECTIONS[i]
 		local rows = wa[spec.key]
@@ -280,6 +393,25 @@ function Auctionworthy:UpdateGatherList()
 			local collapsed = OptionOn(spec.collapse)
 			local mark = collapsed and "►" or "▼"
 			header.label:SetText(mark .. " " .. spec.title)
+			if header.total then
+				local totalText = not collapsed and SectionTotalText(rows)
+				if totalText and priceX > 0 then
+					if header.totalWord then
+						header.totalWord:ClearAllPoints()
+						header.totalWord:SetPoint("TOPRIGHT", header, "TOPLEFT", priceX, 0)
+						header.totalWord:Show()
+					end
+					header.total:ClearAllPoints()
+					header.total:SetPoint("TOPLEFT", header, "TOPLEFT", priceX, 0)
+					header.total:SetText(totalText)
+					header.total:Show()
+				else
+					if header.totalWord then
+						header.totalWord:Hide()
+					end
+					header.total:Hide()
+				end
+			end
 			header:ClearAllPoints()
 			header:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -y)
 			header:Show()
