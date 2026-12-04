@@ -387,6 +387,9 @@ local function Paint(button)
 		return
 	end
 	seen[button] = true
+	if Auctionworthy.ShopCrateGlow then
+		pcall(Auctionworthy.ShopCrateGlow, Auctionworthy, button)
+	end
 	if not Auctionworthy.ShowBagTags or not Auctionworthy:ShowBagTags() then
 		button.AuctionworthyBagDirty = nil
 		HideTag(button)
