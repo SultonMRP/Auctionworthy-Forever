@@ -67,6 +67,36 @@ local function Protected(frame)
 	return ok and locked and true or false
 end
 
+-- Auctionator parents this frame to AuctionHouseFrame, then LibAHTab
+-- shows/hides it with the Shopping tab. Same chain as the tab itself.
+local function ShoppingHost()
+	local frame = ShoppingFrame()
+	if frame and not Protected(frame) then
+		return frame
+	end
+	local tab = ShoppingTab()
+	if tab and tab.frameRef and not Protected(tab.frameRef) then
+		return tab.frameRef
+	end
+end
+
+local function FrameVisible(frame)
+	if not frame then
+		return false
+	end
+	if frame.IsVisible then
+		local ok, vis = pcall(frame.IsVisible, frame)
+		if ok then
+			return vis and true or false
+		end
+	end
+	if frame.IsShown then
+		local ok, shown = pcall(frame.IsShown, frame)
+		return ok and shown and true or false
+	end
+	return false
+end
+
 local function CratePrefix(name)
 	name = PublicString(name)
 	if not name then
@@ -519,8 +549,12 @@ local function EnsureStrip()
 	if strip then
 		return strip
 	end
+	local host = ShoppingHost()
+	if not host then
+		return
+	end
 	local template = BackdropTemplateMixin and "BackdropTemplate" or nil
-	strip = CreateFrame("Frame", "AuctionworthyShopCrateStrip", UIParent, template)
+	strip = CreateFrame("Frame", "AuctionworthyShopCrateStrip", host, template)
 	if Protected(strip) then
 		strip:Hide()
 		strip = nil
@@ -528,7 +562,6 @@ local function EnsureStrip()
 	end
 	strip:SetHeight(STRIP_H)
 	strip:SetWidth(90)
-	strip:SetFrameStrata("FULLSCREEN_DIALOG")
 	if strip.SetBackdrop then
 		strip:SetBackdrop({
 			bgFile = "Interface\\Buttons\\WHITE8X8",
@@ -602,8 +635,12 @@ end
 
 local function AttachStrip()
 	local tab = ShoppingTab()
-	if not strip or not tab then
+	local host = ShoppingHost()
+	if not strip or not tab or not host then
 		return false
+	end
+	if strip.GetParent and strip:GetParent() ~= host then
+		strip:SetParent(host)
 	end
 	strip:ClearAllPoints()
 	strip:SetPoint("TOPLEFT", tab, "BOTTOMLEFT", 0, -2)
@@ -612,15 +649,14 @@ local function AttachStrip()
 end
 
 local function ShoppingOpen()
-	local frame = ShoppingFrame()
-	if frame and frame.IsShown and frame:IsShown() then
+	if not FrameVisible(_G.AuctionHouseFrame) then
+		return false
+	end
+	if FrameVisible(ShoppingFrame()) then
 		return true
 	end
 	local tab = ShoppingTab()
-	if tab and tab.frameRef and tab.frameRef.IsShown and tab.frameRef:IsShown() then
-		return true
-	end
-	return false
+	return tab and FrameVisible(tab.frameRef)
 end
 
 local function Locked()
