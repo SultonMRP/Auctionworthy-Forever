@@ -2202,13 +2202,13 @@ local function ItemNameByID(itemID)
 	end
 	if C_Item and C_Item.GetItemNameByID then
 		local ok, name = pcall(C_Item.GetItemNameByID, itemID)
-		if ok and type(name) == "string" and name ~= "" and not Auctionworthy:Secret(name) then
+		if ok and Auctionworthy:PublicString(name) then
 			return name
 		end
 	end
 	if GetItemInfo then
 		local ok, name = pcall(GetItemInfo, itemID)
-		if ok and type(name) == "string" and name ~= "" and not Auctionworthy:Secret(name) then
+		if ok and Auctionworthy:PublicString(name) then
 			return name
 		end
 	end

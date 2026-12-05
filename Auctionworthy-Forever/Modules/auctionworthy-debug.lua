@@ -7,9 +7,7 @@ local lastDump
 local dumpFrame
 local dumpEdit
 
-local function Secret(value)
-	return Auctionworthy:Secret(value)
-end
+local Secret, Open, PublicString, PublicNumber = AuctionworthyStringCheck.Locals()
 
 local function Strip(text)
 	if type(text) ~= "string" then
@@ -743,7 +741,7 @@ local function RowSafe(value)
 	if value == nil then
 		return "nil"
 	end
-	if issecretvalue and issecretvalue(value) then
+	if Secret(value) then
 		return "<secret>"
 	end
 	local kind = type(value)
@@ -787,7 +785,7 @@ local function AppendTable(lines, prefix, value, depth, seen)
 		lines[#lines + 1] = prefix .. "<deep>"
 		return
 	end
-	if type(value) ~= "table" or (issecretvalue and issecretvalue(value)) then
+	if type(value) ~= "table" or Secret(value) then
 		lines[#lines + 1] = prefix .. RowSafe(value)
 		return
 	end
@@ -850,7 +848,7 @@ local function AppendTexture(lines, label, texture)
 end
 
 local function AppendItemFacts(lines, label, item)
-	if item == nil or (issecretvalue and issecretvalue(item)) then
+	if item == nil or Secret(item) then
 		return
 	end
 	lines[#lines + 1] = label .. "=" .. RowSafe(item)
@@ -875,7 +873,7 @@ local function AppendItemFacts(lines, label, item)
 end
 
 local function AppendRowData(lines, data, prefix)
-	if type(data) ~= "table" or (issecretvalue and issecretvalue(data)) then
+	if type(data) ~= "table" or Secret(data) then
 		return
 	end
 	AppendTable(lines, prefix, data, 0, {})
@@ -983,7 +981,7 @@ local function DumpAuctionRow()
 		end
 		if GameTooltip.GetPrimaryTooltipData then
 			local ok, data = pcall(GameTooltip.GetPrimaryTooltipData, GameTooltip)
-			if ok and type(data) == "table" and not (issecretvalue and issecretvalue(data)) then
+			if ok and type(data) == "table" and not Secret(data) then
 				lines[#lines + 1] = "primary:"
 				AppendTable(lines, "  ", data, 0, {})
 				local linkOk, link = pcall(function()

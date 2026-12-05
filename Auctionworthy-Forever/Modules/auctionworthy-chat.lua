@@ -6,6 +6,7 @@
 local posted = {}
 local lastKey
 local lastAt = 0
+local skipNoteAt = 0
 local hooked
 
 function Auctionworthy:RememberPoster(message, sender)
@@ -61,11 +62,28 @@ local function WhisperOwner(link, who)
 	Auctionworthy:ReplyItemSell(link, who)
 end
 
-local function OnClick(chatFrame, item)
-	if Auctionworthy.SkipClicks and Auctionworthy:SkipClicks() then
+local function ClickBlockedNote(why, color)
+	local now = GetTime and GetTime() or 0
+	if now - skipNoteAt < 4 then
 		return
 	end
+	skipNoteAt = now
+	color = color or "00ff00"
+	print("|cff00ff00Auctionworthy:|r |cff" .. color .. why .. "|r")
+end
+
+local function OnClick(chatFrame, item)
 	if not Auctionworthy:ModifierDown() then
+		return
+	end
+	if Auctionworthy.SkipClicks and Auctionworthy:SkipClicks() then
+		if chatFrame or (Auctionworthy.MouseOverChat and Auctionworthy:MouseOverChat()) then
+			if Auctionworthy.PlayerDead and Auctionworthy:PlayerDead() then
+				ClickBlockedNote("Can't whisper from a chat link while dead.")
+			else
+				ClickBlockedNote("In combat, try again once out of combat", "ffff00")
+			end
+		end
 		return
 	end
 	if not chatFrame and not Auctionworthy:MouseOverChat() then

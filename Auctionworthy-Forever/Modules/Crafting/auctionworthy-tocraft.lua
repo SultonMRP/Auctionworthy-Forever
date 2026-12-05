@@ -1,8 +1,6 @@
 -- Chat recipe tooltips: reagent parse -> Auctionator To Craft math -> Total Cost.
 
-local function Secret(value)
-	return Auctionworthy:Secret(value)
-end
+local Secret, Open, PublicString, PublicNumber = AuctionworthyStringCheck.Locals()
 
 local PROFESSION_TITLES = {
 	["alchemy:"] = true,

@@ -2,13 +2,7 @@
 
 local pending = 0
 
-local function Secret(value)
-	return Auctionworthy:Secret(value)
-end
-
-local function PublicString(value)
-	return Auctionworthy:PublicString(value)
-end
+local Secret, Open, PublicString, PublicNumber = AuctionworthyStringCheck.Locals()
 
 local function Skip()
 	return Auctionworthy:SkipClicks()

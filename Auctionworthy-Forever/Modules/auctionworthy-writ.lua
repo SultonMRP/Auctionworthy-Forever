@@ -19,9 +19,7 @@ for _, list in pairs(byNeed) do
 	table.sort(list)
 end
 
-local function Secret(value)
-	return Auctionworthy:Secret(value)
-end
+local Secret, Open, PublicString, PublicNumber = AuctionworthyStringCheck.Locals()
 
 local function HasOrderLine(tooltip)
 	if not tooltip or (tooltip.IsForbidden and tooltip:IsForbidden()) then

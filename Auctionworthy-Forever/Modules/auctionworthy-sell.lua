@@ -47,7 +47,7 @@ local function Paint(button, info)
 		return
 	end
 	local link = info.itemLink
-	if type(link) ~= "string" or link == "" or addon:Secret(link) then
+	if not addon:PublicString(link) then
 		button.AuctionworthyDirty = nil
 		HideMark(button)
 		return

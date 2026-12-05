@@ -220,22 +220,22 @@ end
 local function ButtonLink(button)
 	if type(button.GetItemLink) == "function" then
 		local ok, link = pcall(button.GetItemLink, button)
-		if ok and type(link) == "string" and link ~= "" and not Auctionworthy:Secret(link) then
+		if ok and Auctionworthy:PublicString(link) then
 			return link
 		end
 	end
-	if type(button.itemLink) == "string" and button.itemLink ~= "" and not Auctionworthy:Secret(button.itemLink) then
+	if Auctionworthy:PublicString(button.itemLink) then
 		return button.itemLink
 	end
 	if type(button.itemInfo) == "table" then
 		local link = button.itemInfo.hyperlink or button.itemInfo.itemLink
-		if type(link) == "string" and link ~= "" and not Auctionworthy:Secret(link) then
+		if Auctionworthy:PublicString(link) then
 			return link
 		end
 	end
 	if type(button.info) == "table" then
 		local link = button.info.hyperlink or button.info.itemLink or button.info.link
-		if type(link) == "string" and link ~= "" and not Auctionworthy:Secret(link) then
+		if Auctionworthy:PublicString(link) then
 			return link
 		end
 	end

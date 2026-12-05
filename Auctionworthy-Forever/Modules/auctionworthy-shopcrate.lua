@@ -29,13 +29,7 @@ local watch
 local bagGlowHooked
 local bagAddonHooked = {}
 
-local function Secret(value)
-	return Auctionworthy.Secret and Auctionworthy:Secret(value)
-end
-
-local function PublicString(value)
-	return Auctionworthy.PublicString and Auctionworthy:PublicString(value)
-end
+local Secret, Open, PublicString, PublicNumber = AuctionworthyStringCheck.Locals()
 
 local function Skip()
 	return Auctionworthy.SkipClicks and Auctionworthy:SkipClicks()
@@ -212,15 +206,15 @@ local function ItemCount(itemID)
 	end
 	if C_Item and C_Item.GetItemCount then
 		local ok, count = pcall(C_Item.GetItemCount, itemID, false)
-		count = ok and tonumber(count)
-		if count and count > 0 and not Secret(count) then
+		count = ok and Auctionworthy:PublicNumber(count)
+		if count and count > 0 then
 			return count
 		end
 	end
 	if GetItemCount then
 		local ok, count = pcall(GetItemCount, itemID, false)
-		count = ok and tonumber(count)
-		if count and count > 0 and not Secret(count) then
+		count = ok and Auctionworthy:PublicNumber(count)
+		if count and count > 0 then
 			return count
 		end
 	end

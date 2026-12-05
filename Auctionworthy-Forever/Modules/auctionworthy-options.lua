@@ -30,9 +30,7 @@ local GATHER_CHECKS = {
 	{ label = "Show all gather professions in list", key = "showAllGatherProfessions" },
 }
 
-local function Secret(value)
-	return Auctionworthy:Secret(value)
-end
+local Secret, Open, PublicString, PublicNumber = AuctionworthyStringCheck.Locals()
 
 local function OptionOn(key)
 	return Auctionworthy:GetOption(key) and true or false

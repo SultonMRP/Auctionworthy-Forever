@@ -63,24 +63,7 @@ AuctionworthyWA = setmetatable({}, {
 	__metatable = false,
 })
 
-local function Secret(value)
-	return issecretvalue ~= nil and issecretvalue(value)
-end
-
-local function PublicNumber(value)
-	value = tonumber(value)
-	if not value or Secret(value) then
-		return nil
-	end
-	return value
-end
-
-local function PublicString(value)
-	if Secret(value) or type(value) ~= "string" or value == "" then
-		return nil
-	end
-	return value
-end
+local Secret, Open, PublicString, PublicNumber = AuctionworthyStringCheck.Locals()
 
 local function HasSpell(spellID)
 	if type(IsPlayerSpell) == "function" then
