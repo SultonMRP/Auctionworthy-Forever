@@ -3236,8 +3236,8 @@ local function MouseoverFontText(region)
 	if Secret(over) or not over then
 		return
 	end
-	local text = region.GetText and region:GetText()
-	if type(text) ~= "string" or text == "" or Secret(text) then
+	local text = PublicString(region.GetText and region:GetText())
+	if not text then
 		return
 	end
 	return text
@@ -3297,8 +3297,8 @@ local function LineOnFrameWithItem(frame, itemID, mouseOnly)
 			local over = line.IsMouseOver and line:IsMouseOver()
 			if not mouseOnly or (not Secret(over) and over) then
 				local info = line.messageInfo
-				local text = type(info) == "table" and info.message or (line.GetText and line:GetText())
-				if type(text) == "string" and text ~= "" and not Secret(text) and text:find(needle, 1, true) then
+				local text = PublicString(type(info) == "table" and info.message or (line.GetText and line:GetText()))
+				if text and text:find(needle, 1, true) then
 					if not Secret(over) and over then
 						return text
 					end
@@ -3319,8 +3319,8 @@ local function LineOnFrameWithItem(frame, itemID, mouseOnly)
 		if region and region.GetObjectType and region:GetObjectType() == "FontString" then
 			local over = region.IsMouseOver and region:IsMouseOver()
 			if not mouseOnly or (not Secret(over) and over) then
-				local text = region.GetText and region:GetText()
-				if type(text) == "string" and text ~= "" and not Secret(text) and text:find(needle, 1, true) then
+				local text = PublicString(region.GetText and region:GetText())
+				if text and text:find(needle, 1, true) then
 					if not Secret(over) and over then
 						return text
 					end
@@ -3341,8 +3341,8 @@ local function MessageTextUnderMouse(frame, itemID)
 		local over = line.IsMouseOver and line:IsMouseOver()
 		if not Secret(over) and over then
 			local info = line.messageInfo
-			local text = type(info) == "table" and info.message or (line.GetText and line:GetText())
-			if type(text) == "string" and text ~= "" and not Secret(text) then
+			local text = PublicString(type(info) == "table" and info.message or (line.GetText and line:GetText()))
+			if text then
 				if itemID and text:find("item:" .. itemID, 1, true) then
 					return text
 				end

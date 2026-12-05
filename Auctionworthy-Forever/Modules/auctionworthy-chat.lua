@@ -89,8 +89,13 @@ local function FromHyperlink(chatFrame, link, text, button)
 	if button == "RightButton" then
 		return
 	end
-	if type(link) == "string" and not link:find("item:", 1, true) then
-		if type(text) ~= "string" or not text:find("item:", 1, true) then
+	link = Auctionworthy:PublicString(link)
+	text = Auctionworthy:PublicString(text)
+	if not link and not text then
+		return
+	end
+	if link and not link:find("item:", 1, true) then
+		if not text or not text:find("item:", 1, true) then
 			return
 		end
 	end
