@@ -1,5 +1,6 @@
 -- Separate crate slot under Auctionator's Shopping tab. Does not resize the tab.
--- Shown while Shopping is selected. Drop a Waylaid crate to ping fill listings.
+-- Shown while Shopping is selected. Drop a Waylaid crate or Craftsman's Writ
+-- (name prefix) to ping fill / requested-goods listings.
 
 local CALLER_ID = "Auctionworthy-Forever"
 local SLOT_SIZE = 32
@@ -91,12 +92,24 @@ local function FrameVisible(frame)
 	return false
 end
 
-local function CratePrefix(name)
+local function NamePrefix(name, prefix)
 	name = PublicString(name)
-	if not name then
+	if not name or not prefix then
 		return false
 	end
-	return strlower(name):find("^waylaid crate") and true or false
+	return strlower(name):find(prefix, 1, true) == 1
+end
+
+local function CratePrefix(name)
+	return NamePrefix(name, "waylaid crate")
+end
+
+local function WritPrefix(name)
+	return NamePrefix(name, "craftsman's writ")
+end
+
+local function SlotPrefix(name)
+	return CratePrefix(name) or WritPrefix(name)
 end
 
 local function KnownCrateID(itemID)
@@ -117,6 +130,15 @@ local function KnownCrateID(itemID)
 		end
 	end
 	return false
+end
+
+local function KnownWritID(itemID)
+	itemID = tonumber(itemID)
+	if not itemID or itemID < 1 then
+		return false
+	end
+	local writs = AuctionworthyWrits
+	return type(writs) == "table" and writs[itemID] and true or false
 end
 
 local function ItemName(itemID, link)
@@ -152,10 +174,10 @@ local function ItemName(itemID, link)
 end
 
 local function IsCrateItem(itemID, link)
-	if KnownCrateID(itemID) then
+	if KnownCrateID(itemID) or KnownWritID(itemID) then
 		return true
 	end
-	return CratePrefix(ItemName(itemID, link))
+	return SlotPrefix(ItemName(itemID, link))
 end
 
 local function ItemIcon(itemID)
@@ -182,7 +204,31 @@ local function NameKey(name)
 	return strlower(strtrim(name))
 end
 
+local function WritBundles(itemID)
+	itemID = tonumber(itemID)
+	local writs = AuctionworthyWrits
+	local row = itemID and type(writs) == "table" and writs[itemID]
+	if not row then
+		return
+	end
+	local qty = tonumber(row.qty) or 1
+	if qty < 1 then
+		qty = 1
+	end
+	return {
+		{
+			name = PublicString(row.name) or row.name,
+			qty = qty,
+			itemID = tonumber(row.need),
+		},
+	}
+end
+
 local function CrateBundles(itemID, link)
+	local writ = WritBundles(itemID)
+	if writ then
+		return writ
+	end
 	link = PublicString(link)
 	if not link and Auctionworthy.ItemLink then
 		link = Auctionworthy:ItemLink(itemID)
@@ -241,8 +287,21 @@ local function KnownCrateOwned()
 	return false
 end
 
+local function KnownWritOwned()
+	local writs = AuctionworthyWrits
+	if type(writs) ~= "table" then
+		return false
+	end
+	for id in pairs(writs) do
+		if ItemCount(id) > 0 then
+			return true
+		end
+	end
+	return false
+end
+
 local function PlayerHasCrate()
-	if KnownCrateOwned() then
+	if KnownCrateOwned() or KnownWritOwned() then
 		return true
 	end
 	local getSlots = C_Container and C_Container.GetContainerNumSlots or GetContainerNumSlots
@@ -525,7 +584,7 @@ local function PlaceCrate()
 		return
 	end
 	local name = ItemName(itemID, link)
-	if not IsCrateItem(itemID, link) and not CratePrefix(name) then
+	if not IsCrateItem(itemID, link) and not SlotPrefix(name) then
 		return
 	end
 	if ClearCursor then
@@ -608,11 +667,11 @@ local function EnsureStrip()
 			if GameTooltip.SetItemByID then
 				GameTooltip:SetItemByID(crateID)
 			else
-				GameTooltip:SetText(crateName or "Waylaid crate")
+				GameTooltip:SetText(crateName or "Waylaid crate or writ")
 			end
 		else
-			GameTooltip:SetText("Waylaid crate")
-			GameTooltip:AddLine("Drop a Waylaid crate here. Worthy scans fill prices, then lists only the cheapest item.", 1, 1, 1, true)
+			GameTooltip:SetText("Waylaid crate or writ")
+			GameTooltip:AddLine("Drop a Waylaid crate or Craftsman's Writ here. Worthy scans fill prices, then lists only the cheapest item. Writ quantity is the requested goods amount.", 1, 1, 1, true)
 		end
 		if cheapestLine and cheapestLine ~= "" then
 			GameTooltip:AddLine(cheapestLine, 1, 0.82, 0, true)
