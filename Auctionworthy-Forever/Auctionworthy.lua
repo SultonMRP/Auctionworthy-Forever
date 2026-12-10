@@ -538,6 +538,10 @@ local function VendorCompareNote(profit, vendorPrice, qty, beatsVendor, moneyFn)
 		return ""
 	end
 	if beatsVendor then
+		local above = profit - vendorPrice * qty
+		if above > 0 then
+			return " (" .. moneyFn(above) .. " above vendor" .. extra .. ")"
+		end
 		return " (above vendor" .. extra .. ")"
 	end
 	local below = vendorPrice * qty - profit

@@ -84,7 +84,15 @@ function Auctionworthy:VendorVerdict(auctionPrice, vendorPrice)
 		beatsVendor = profit > 0
 	end
 	if beatsVendor then
-		local note = vendorPrice > 0 and " (above vendor)" or ""
+		local note = ""
+		if vendorPrice > 0 then
+			local above = profit - vendorPrice
+			if above > 0 then
+				note = " (" .. Auctionworthy:FormatChatMoney(above) .. " above vendor)"
+			else
+				note = " (above vendor)"
+			end
+		end
 		return {
 			auctionPrice = auctionPrice,
 			costs = costs,
