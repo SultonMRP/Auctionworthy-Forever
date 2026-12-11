@@ -29,8 +29,8 @@ When a Waylaid crate or Craftsman’s writ is in your bags, a drop slot shows un
 
 ## Share and queries
 
-Hold the share key (options: Alt, Shift, or Ctrl) and click a crate or writ. Crates post the cheapest fill; writs post the requested goods cost. In guild, whisper, party, or raid, `?[item]` replies with auction or vendor price.
+Hold the share key (options: Alt, Shift, or Ctrl) and click a crate or writ. Crates post the cheapest fill; writs post the requested goods cost. In guild, whisper, party, or raid, `?[item]` replies with auction or vendor price, plus `[Scanned 35mins ago]` from Auctionator’s last AH scan.
 
 ## Gather list
 
-On-screen herbs / ore / leather from bags. Click a header to collapse; Ctrl+click a header to drag. Minimap: left click options, right click toggles the list.
+On-screen herbs / ore / leather from bags. Click a header to collapse; Ctrl+click a header to drag. Minimap: left click options, right click toggles the list. The tip also shows **Last AH scan** in the same ago wording.

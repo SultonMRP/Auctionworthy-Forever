@@ -89,6 +89,15 @@ local function BindLDB(obj)
 		tt:AddLine(format(TT_ENTRY, "Right Click", "Toggle gather list"))
 		tt:AddLine(format(TT_ENTRY, "Shift + Right Click", "Ignore ? query"))
 		tt:AddLine(format(TT_ENTRY, "Drag", "Move around minimap"))
+		local ago
+		if Auctionworthy.ScanAgoText then
+			ago = Auctionworthy:ScanAgoText()
+		end
+		if type(ago) ~= "string" or ago == "" then
+			ago = "none yet"
+		end
+		tt:AddLine(" ")
+		tt:AddLine(format(TT_ENTRY, "Last AH scan", ago))
 	end
 end
 

@@ -3492,6 +3492,81 @@ local function ReplyQueryLine(text, who, toPrint)
 	SendShareLine(text, "WHISPER", who)
 end
 
+function Auctionworthy:ScanAgoText()
+	local state
+	local addon = AuctionatorAddon()
+	if addon then
+		local ok, saved = pcall(rawget, addon, "SavedState")
+		if ok and type(saved) == "table" then
+			state = saved
+		end
+	end
+	if type(state) ~= "table" then
+		state = SafeGlobal("AUCTIONATOR_SAVEDVARS")
+	end
+	if type(state) ~= "table" then
+		return
+	end
+	local best = 0
+	local keys = {
+		"TimeOfLastGetAllScan",
+		"TimeOfLastReplicateScan",
+		"TimeOfLastBrowseScan",
+		"TimeOfBrowseScan",
+	}
+	for i = 1, #keys do
+		local ok, value = pcall(rawget, state, keys[i])
+		value = ok and PublicNumber(value)
+		if value and value > best then
+			best = value
+		end
+	end
+	if best <= 0 or type(time) ~= "function" then
+		return
+	end
+	local ok, now = pcall(time)
+	now = ok and PublicNumber(now)
+	if not now then
+		return
+	end
+	local ago = now - best
+	if ago < 0 then
+		ago = 0
+	end
+	if ago < 60 then
+		return "just now"
+	end
+	if ago < 3600 then
+		local m = math.floor(ago / 60)
+		if m == 1 then
+			return "1min ago"
+		end
+		return m .. "mins ago"
+	end
+	if ago < 86400 then
+		local h = math.floor(ago / 3600)
+		if h == 1 then
+			return "1hr ago"
+		end
+		return h .. "hrs ago"
+	end
+	local d = math.floor(ago / 86400)
+	if d == 1 then
+		return "1day ago"
+	end
+	return d .. "days ago"
+end
+
+function Auctionworthy:ReplyPriceLine(text, who, toPrint)
+	if PublicString(text) then
+		local ago = Auctionworthy:ScanAgoText()
+		if ago then
+			text = text .. " [Scanned " .. ago .. "]"
+		end
+	end
+	ReplyQueryLine(text, who, toPrint)
+end
+
 local function DeliverItemSell(link, who, qty, toPrint)
 	if Auctionworthy.ScanBusy and Auctionworthy:ScanBusy() then
 		return true
@@ -3501,7 +3576,7 @@ local function DeliverItemSell(link, who, qty, toPrint)
 		return false
 	end
 	if line then
-		ReplyQueryLine(line, who, toPrint)
+		Auctionworthy:ReplyPriceLine(line, who, toPrint)
 	end
 	return true
 end
@@ -3532,7 +3607,7 @@ local function WatchItemSell(link, who, qty, toPrint)
 	end
 	local id = ItemIDFromLink(link)
 	if not id then
-		ReplyQueryLine("No Auction Data", who, toPrint)
+		Auctionworthy:ReplyPriceLine("No Auction Data", who, toPrint)
 		return
 	end
 	local bucket = pendingItemSells[id]
@@ -4480,15 +4555,15 @@ function Auctionworthy:HandleQuestion(message, sender)
 		end
 		local crateID = ItemIDFromLink(link)
 		local priceLink = (crateID and ItemLinkFromID(crateID)) or link
-		ReplyQueryLine(CheapestFillLine(bundles, qty), sender, toPrint)
-		ReplyQueryLine(EmptyCrateValueLine(priceLink, qty), sender, toPrint)
+		Auctionworthy:ReplyPriceLine(CheapestFillLine(bundles, qty), sender, toPrint)
+		Auctionworthy:ReplyPriceLine(EmptyCrateValueLine(priceLink, qty), sender, toPrint)
 		return
 	end
 	if Auctionworthy.WritQueryLines then
 		local costLine, extra = Auctionworthy:WritQueryLines(link, qty)
 		if costLine then
-			ReplyQueryLine(costLine, sender, toPrint)
-			ReplyQueryLine(extra, sender, toPrint)
+			Auctionworthy:ReplyPriceLine(costLine, sender, toPrint)
+			Auctionworthy:ReplyPriceLine(extra, sender, toPrint)
 			return
 		end
 	end
