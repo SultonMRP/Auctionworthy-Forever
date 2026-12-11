@@ -1,6 +1,6 @@
--- Chat recipe tooltips: reagent parse -> Auctionator To Craft math -> Total Cost.
+-- Chat recipe tooltips: reagent parse -> recipephraser.
 
-local Secret, Open, PublicString, PublicNumber = AuctionworthyStringCheck.Locals()
+local Secret = AuctionworthyStringCheck.Locals()
 
 local PROFESSION_TITLES = {
 	["alchemy:"] = true,
@@ -84,6 +84,9 @@ local function IsStopLine(plain)
 	if lower:find("^total cost") or lower:find("^itemid") then
 		return true
 	end
+	if lower:find("^material %(") or lower:find("^result:") or lower:find("^%-= recipe") or lower:find("^shift: material") then
+		return true
+	end
 	if lower:find("^tools:") then
 		return true
 	end
@@ -112,7 +115,7 @@ local RECIPE_ITEM_PREFIXES = {
 	"formula: ", "manual: ", "design: ", "technique: ",
 }
 
-local function IsRecipeItemTitle(plain)
+function Auctionworthy:IsRecipeItemTitle(plain)
 	if type(plain) ~= "string" then
 		return false
 	end
@@ -175,13 +178,50 @@ local function ParseReagents(blob)
 	return rows
 end
 
-local function HasTotalCost(lines)
+local function HasRecipePhrase(lines)
 	for _, plain in ipairs(lines) do
-		if strlower(plain):find("^total cost:") then
+		local lower = strlower(plain)
+		if lower:find("^material %(ah%):") or lower:find("^material %(vendor%):") or lower:find("^result:") or lower:find("^result %(") or lower:find("^total cost:") or lower:find("^shift: material") then
 			return true
 		end
 	end
 	return false
+end
+
+local function ItemIDFromLink(link)
+	if type(link) ~= "string" or Secret(link) then
+		return
+	end
+	local id = tonumber(link:match("item:(%d+)"))
+	if id and id > 0 then
+		return id
+	end
+end
+
+local function RecipeResultLink(tooltip, spellID)
+	if tooltip and tooltip.GetPrimaryTooltipData then
+		local ok, data = pcall(tooltip.GetPrimaryTooltipData, tooltip)
+		if ok and type(data) == "table" and not Secret(data) then
+			local embedded = data.hyperlink
+			if type(embedded) == "string" and not Secret(embedded) then
+				local embeddedID = ItemIDFromLink(embedded)
+				local recipeID = not Secret(data.id) and tonumber(data.id) or nil
+				if embeddedID and recipeID and embeddedID ~= recipeID then
+					return embedded
+				end
+				if embeddedID and (not recipeID or recipeID < 1) then
+					return embedded
+				end
+			end
+		end
+	end
+	if spellID and Auctionworthy.AtlasRecipe then
+		local row = Auctionworthy:AtlasRecipe(spellID)
+		local resultID = type(row) == "table" and tonumber(row[1])
+		if resultID and resultID > 0 and Auctionworthy.ItemLink then
+			return Auctionworthy:ItemLink(resultID)
+		end
+	end
 end
 
 function Auctionworthy:TooltipSpellID(tooltip)
@@ -242,6 +282,9 @@ function Auctionworthy:UpdateProfessionRecipeTooltip(tooltip, titlePrefix)
 	if Auctionworthy.SkipTooltip and Auctionworthy:SkipTooltip() then
 		return
 	end
+	if Auctionworthy.GetOption and not Auctionworthy:GetOption("recipePhrase") then
+		return
+	end
 	local lines = LeftLines(tooltip)
 	local title = lines[1]
 	if type(title) ~= "string" then
@@ -252,10 +295,10 @@ function Auctionworthy:UpdateProfessionRecipeTooltip(tooltip, titlePrefix)
 		if not lower:find("^" .. strlower(titlePrefix) .. ":") then
 			return
 		end
-	elseif not Auctionworthy:IsProfessionRecipeTitle(title) and not IsRecipeItemTitle(title) then
+	elseif not Auctionworthy:IsProfessionRecipeTitle(title) and not Auctionworthy:IsRecipeItemTitle(title) then
 		return
 	end
-	if HasTotalCost(lines) then
+	if HasRecipePhrase(lines) then
 		return
 	end
 	local reagents = ParseReagents(ReagentBlob(lines))
@@ -276,25 +319,15 @@ function Auctionworthy:UpdateProfessionRecipeTooltip(tooltip, titlePrefix)
 			end
 		end
 	end
-	local total = 0
 	for _, row in ipairs(reagents) do
-		local id = row.id
-		if not id and row.name and Auctionworthy.MaterialItemID then
-			id = Auctionworthy:MaterialItemID(row.name)
+		if not row.id and row.name and Auctionworthy.MaterialItemID then
+			row.id = Auctionworthy:MaterialItemID(row.name)
 		end
-		local cost
-		if id and Auctionworthy.CraftReagentCost then
-			cost = Auctionworthy:CraftReagentCost(id, row.qty)
-		end
-		if not cost then
-			if Auctionworthy:ShowNoAuctionData() then
-				Auctionworthy:TipLine(tooltip, "Total Cost: No Auction Data", 1, 0, 1)
-			end
-			return
-		end
-		total = total + cost
 	end
-	Auctionworthy:TipLine(tooltip, "Total Cost: " .. Auctionworthy:FormatGold(total), 1, 0.82, 0)
+	if not Auctionworthy.PhraseRecipeTooltip then
+		return
+	end
+	Auctionworthy:PhraseRecipeTooltip(tooltip, reagents, RecipeResultLink(tooltip, spellID))
 end
 
 local function Update(tooltip)

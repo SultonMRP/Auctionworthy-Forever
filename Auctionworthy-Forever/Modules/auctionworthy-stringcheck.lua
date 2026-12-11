@@ -1,6 +1,6 @@
 -- Forever secret skip. Load before other Auctionworthy Lua (TOC order).
 -- Secret values still report type "string"/"number". ==, #, concat, if-value,
--- and table keys throw while we are tainted. Run Open / PublicString / PublicNumber first.
+-- and table keys throw while we are tainted. Run PublicString / PublicNumber first.
 
 local Check = {}
 _G.AuctionworthyStringCheck = Check
@@ -36,7 +36,7 @@ function Check.PublicNumber(value)
 end
 
 function Check.Locals()
-	return Check.Secret, Check.Open, Check.PublicString, Check.PublicNumber
+	return Check.Secret, Check.PublicString, Check.PublicNumber
 end
 
 function Check.Bind(addon)

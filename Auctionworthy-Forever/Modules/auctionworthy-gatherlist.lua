@@ -38,7 +38,7 @@ local function ListBlocked()
 	return false
 end
 
-local Secret, Open, PublicString, PublicNumber = AuctionworthyStringCheck.Locals()
+local Secret = AuctionworthyStringCheck.Locals()
 
 local function FontPath()
 	local LSM = LibStub and LibStub("LibSharedMedia-3.0", true)

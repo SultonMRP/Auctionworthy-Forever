@@ -157,6 +157,7 @@ end
 
 local GREEN = { 0, 1, 0 }
 local RED = { 1, 0.15, 0.15 }
+local ORANGE = { 1, 0.5, 0 }
 local seen = {}
 
 local function HideTag(button)
@@ -435,6 +436,15 @@ local function Paint(button)
 		tag:SetText("V")
 		tag:SetTextColor(RED[1], RED[2], RED[3], 1)
 		tag:Show()
+	elseif letter == "X" then
+		local tag = EnsureTag(button)
+		if not tag then
+			button.AuctionworthyBagDirty = true
+			return
+		end
+		tag:SetText("X")
+		tag:SetTextColor(ORANGE[1], ORANGE[2], ORANGE[3], 1)
+		tag:Show()
 	else
 		HideTag(button)
 	end
@@ -529,6 +539,55 @@ local function RefreshBagTags()
 end
 
 local hooked = {}
+local pendingPriceRefresh
+
+local function QueueBagTagRefresh()
+	if not Auctionworthy.ShowBagTags or not Auctionworthy:ShowBagTags() then
+		return
+	end
+	if pendingPriceRefresh then
+		return
+	end
+	pendingPriceRefresh = true
+	local function go()
+		pendingPriceRefresh = false
+		if not Auctionworthy.ShowBagTags or not Auctionworthy:ShowBagTags() then
+			return
+		end
+		if Auctionworthy.RefreshBagTags then
+			Auctionworthy:RefreshBagTags()
+		else
+			RefreshBagTags()
+		end
+	end
+	if C_Timer and C_Timer.After then
+		C_Timer.After(0, go)
+	else
+		go()
+	end
+end
+
+-- Selling-tab clicks write Auctionator.Database:SetPrice. Tooltips read that
+-- immediately; bag A/V only refreshed on bag events unless we watch SetPrice.
+local function HookPriceUpdates()
+	if not hooksecurefunc then
+		return
+	end
+	local addon = _G.Auctionator
+	if type(addon) ~= "table" then
+		return
+	end
+	local db = addon.Database
+	if not hooked.dbprice and type(db) == "table" and type(db.SetPrice) == "function" then
+		hooksecurefunc(db, "SetPrice", QueueBagTagRefresh)
+		hooked.dbprice = true
+	end
+	local mixin = addon.DatabaseMixin
+	if not hooked.dbmixin and type(mixin) == "table" and type(mixin.SetPrice) == "function" then
+		hooksecurefunc(mixin, "SetPrice", QueueBagTagRefresh)
+		hooked.dbmixin = true
+	end
+end
 
 local function HookClick(key, mixin, mixinFn, globalName, handler)
 	if hooked[key] then
@@ -621,6 +680,11 @@ local function HookBaganator()
 		if letter == "V" then
 			text:SetText("V")
 			text:SetTextColor(RED[1], RED[2], RED[3], 1)
+			return true
+		end
+		if letter == "X" then
+			text:SetText("X")
+			text:SetTextColor(ORANGE[1], ORANGE[2], ORANGE[3], 1)
 			return true
 		end
 		return false
@@ -720,6 +784,7 @@ end
 local function Install()
 	InstallClicks()
 	InstallTags()
+	HookPriceUpdates()
 end
 
 function Auctionworthy:RefreshBagTags()
@@ -747,6 +812,9 @@ frame:SetScript("OnEvent", function(_, event, name)
 	if event == "ADDON_LOADED" then
 		if name == "Bagnon" or name == "Bagnonium" or name == "BagBrother" or name == "Baganator" or name == "MyBags" then
 			InstallTags()
+		end
+		if name == "Auctionator" then
+			HookPriceUpdates()
 		end
 		return
 	end

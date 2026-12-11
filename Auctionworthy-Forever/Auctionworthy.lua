@@ -13,7 +13,7 @@ Auctionworthy:SetScript("OnEvent", function(self, event, ...)
 	end
 end)
 
-local Secret, Open, PublicString, PublicNumber = AuctionworthyStringCheck.Locals()
+local Secret, PublicString, PublicNumber = AuctionworthyStringCheck.Locals()
 AuctionworthyStringCheck.Bind(Auctionworthy)
 
 local defaultOptions = {
@@ -22,7 +22,6 @@ local defaultOptions = {
 	showProfitOptions = true,
 	showNoAuctionData = true,
 	showFullStack = true,
-	showDecisionText = true,
 	applyUndercut = true,
 	showUndercut = true,
 	showVendorValue = true,
@@ -39,6 +38,9 @@ local defaultOptions = {
 	gatherListAlpha = 1,
 	ignoreQuestionRequests = false,
 	processGrayQuality = false,
+	toolCheck = true,
+	recipePhrase = true,
+	briefProfit = false,
 	worthyScanAt = 0,
 	shareModifier = "ALT",
 }
@@ -244,15 +246,6 @@ local function LoadOptions()
 	options.vendorDifference = nil
 end
 
-local function ShareModifierLabel(key)
-	for _, entry in ipairs(SHARE_MODIFIERS) do
-		if entry.key == key then
-			return entry.label
-		end
-	end
-	return "Alt"
-end
-
 local function SaveOptions()
 	AuctionworthySavedOptions = options
 end
@@ -268,10 +261,6 @@ end
 
 function Auctionworthy:ShareModifiers()
 	return SHARE_MODIFIERS
-end
-
-function Auctionworthy:ShareModifierLabel(key)
-	return ShareModifierLabel(key or options.shareModifier)
 end
 
 function Auctionworthy:CrateQueryMax()
@@ -549,6 +538,40 @@ local function VendorCompareNote(profit, vendorPrice, qty, beatsVendor, moneyFn)
 		return extra ~= "" and (" (vendor" .. extra .. ")") or ""
 	end
 	return " (" .. moneyFn(below) .. " below vendor" .. extra .. ")"
+end
+
+local TAG_A = "|cff00ff00A|r"
+local TAG_V = "|cffff0000V|r"
+
+local function AVLetter(beatsVendor, vendorPrice)
+	if beatsVendor then
+		return TAG_A
+	end
+	if (tonumber(vendorPrice) or 0) > 0 then
+		return TAG_V
+	end
+	return TAG_A
+end
+
+local function AVCompareNote(profit, vendorPrice, qty, beatsVendor)
+	qty = tonumber(qty) or 1
+	vendorPrice = tonumber(vendorPrice) or 0
+	profit = tonumber(profit) or 0
+	if vendorPrice <= 0 then
+		return ""
+	end
+	if beatsVendor then
+		local above = profit - vendorPrice * qty
+		if above > 0 then
+			return " (" .. formatGold(above) .. " >" .. TAG_V .. ")"
+		end
+		return " (>" .. TAG_V .. ")"
+	end
+	local below = vendorPrice * qty - profit
+	if below > 0 then
+		return " (" .. formatGold(below) .. " <" .. TAG_V .. ")"
+	end
+	return " (<" .. TAG_V .. ")"
 end
 
 -- Other-addon globals / SVs may be missing (Auctionator off, or first run before Auctionator.lua exists).
@@ -2393,7 +2416,25 @@ function Auctionworthy:IsMerchantTooltip(tooltip)
 	return IsMerchantTooltip(tooltip)
 end
 
+local function ShiftHeld()
+	if type(IsShiftKeyDown) ~= "function" then
+		return false
+	end
+	local ok, down = pcall(IsShiftKeyDown)
+	if not ok or Secret(down) then
+		return false
+	end
+	return down and true or false
+end
+
 local function updateAuctionSellTooltip(tooltip, itemLink, emptyCrate, afterFill)
+	if Auctionworthy.IsOwnedProfessionTool and Auctionworthy:IsOwnedProfessionTool(itemLink) then
+		if emptyCrate and afterFill then
+			AddCrateSectionDivider(tooltip)
+		end
+		TipLine(tooltip, "Tool, do not sell", 1, 0.5, 0)
+		return true
+	end
 	if SkipGray(itemLink) then
 		return false
 	end
@@ -2572,25 +2613,28 @@ local function updateAuctionSellTooltip(tooltip, itemLink, emptyCrate, afterFill
 		end
 	end
 
-	if vendorPrice > 0 and (options.showVendorValue or merchantTip) then
-		TipLine(tooltip, "Vendor: " .. formatGold(vendorPrice * stackCount), 1, 0.82, 0)
-	end
-	-- Shop list already shows listing. Bags/bank: compiled vendor listing.
-	if not merchantTip then
-		local itemID = ItemIDFromLink(itemLink)
-		local row = VendorListingRow(itemID)
-		if type(row) == "table" then
-			local buy = tonumber(row.price)
-			local note = ""
-			local pack = tonumber(row.pack)
-			if pack and pack > 1 then
-				note = note .. " (" .. pack .. ")"
-			end
-			if row.limited then
-				note = note .. " (limited)"
-			end
-			if buy and buy > 0 then
-				TipLine(tooltip, "Merchant: " .. formatGold(buy) .. note, 1, 0.82, 0)
+	local brief = options.briefProfit and not ShiftHeld()
+	if not brief then
+		if vendorPrice > 0 and (options.showVendorValue or merchantTip) then
+			TipLine(tooltip, "Vendor: " .. formatGold(vendorPrice * stackCount), 1, 0.82, 0)
+		end
+		-- Shop list already shows listing. Bags/bank: compiled vendor listing.
+		if not merchantTip then
+			local itemID = ItemIDFromLink(itemLink)
+			local row = VendorListingRow(itemID)
+			if type(row) == "table" then
+				local buy = tonumber(row.price)
+				local note = ""
+				local pack = tonumber(row.pack)
+				if pack and pack > 1 then
+					note = note .. " (" .. pack .. ")"
+				end
+				if row.limited then
+					note = note .. " (limited)"
+				end
+				if buy and buy > 0 then
+					TipLine(tooltip, "Merchant: " .. formatGold(buy) .. note, 1, 0.82, 0)
+				end
 			end
 		end
 	end
@@ -2600,40 +2644,35 @@ local function updateAuctionSellTooltip(tooltip, itemLink, emptyCrate, afterFill
 	end
 
 	if verdict then
-		if options.showAuctionCosts then
+		if not brief and options.showAuctionCosts then
 			TipLine(tooltip, "Auction Costs: " .. formatGold(verdict.costs), 1, 0.82, 0)
 			local deposit = tonumber(verdict.deposit) or 0
 			if deposit > 0 then
 				TipLine(tooltip, "Deposit: " .. formatGold(deposit), 1, 0.82, 0)
 			end
 		end
-		if options.showAuctionPrice then
+		if not brief and options.showAuctionPrice then
 			TipLine(tooltip, "Auction Price: " .. formatGold(verdict.auctionPrice), 1, 0.82, 0)
 		end
 		if verdict.profit > 0 then
-			if options.showProfitOptions then
-				TipLine(tooltip, "Profit: " .. formatGold(verdict.profit), 0, 1, 0)
-				local soldNote = VendorCompareNote(verdict.profit, vendorPrice, stackCount, verdict.beatsVendor, formatGold)
-				if type(soldNote) == "string" and soldNote ~= "" then
-					TipLine(tooltip, (soldNote:gsub("^%s+", "")), 0, 1, 0)
-				end
-			end
-			if options.showDecisionText then
-				TipLine(tooltip, verdict.decisionText, verdict.red, verdict.green, verdict.blue)
+			if brief or options.showProfitOptions then
+				local note = AVCompareNote(verdict.profit, vendorPrice, stackCount, verdict.beatsVendor)
+				TipLine(tooltip, "Profit (" .. AVLetter(verdict.beatsVendor, vendorPrice) .. "): " .. formatGold(verdict.profit) .. note, 0, 1, 0)
 			end
 		else
-			if options.showProfitOptions then
-				TipLine(tooltip, "Loss: " .. formatGold(-verdict.profit) .. stackNote, 1, 0, 0)
+			if brief or options.showProfitOptions then
+				local note = AVCompareNote(verdict.profit, vendorPrice, stackCount, verdict.beatsVendor)
+				TipLine(tooltip, "Loss (" .. AVLetter(verdict.beatsVendor, vendorPrice) .. "): " .. formatGold(-verdict.profit) .. stackNote .. note, 1, 0, 0)
 			end
-			if options.showDecisionText then
-				TipLine(tooltip, verdict.decisionText, verdict.red, verdict.green, verdict.blue)
-			end
+		end
+		if ShiftHeld() and type(verdict.decisionText) == "string" and not Secret(verdict.decisionText) and verdict.decisionText ~= "" then
+			TipLine(tooltip, verdict.decisionText, verdict.red, verdict.green, verdict.blue)
 		end
 	elseif options.showNoAuctionData then
 		TipLine(tooltip, "No Auction Data", 1, 0, 1)
 	end
 
-	if options.showUndercut then
+	if not brief and options.showUndercut then
 		local line = undercutLine(marketUnit, stackCount)
 		if line then
 			TipLine(tooltip, line, 0.65, 0.85, 1)
@@ -3328,14 +3367,17 @@ local function SellItemFacts(link)
 end
 
 -- Same cutoff as the item tooltip: Auction it, sell to the vendor, or non-vendorable.
--- The second return is true when the item is not loaded yet.
-local function ItemSellLine(itemLink, qty)
+-- waiting true until item info is loaded. special is a chat/tooltip fallback string.
+local function ItemSellParts(itemLink, qty)
 	qty = tonumber(qty) or 1
 	if qty < 1 then
 		qty = 1
 	end
+	if Auctionworthy.IsOwnedProfessionTool and Auctionworthy:IsOwnedProfessionTool(itemLink) then
+		return { special = "Tool, do not sell" }
+	end
 	if SkipGray(itemLink) then
-		return
+		return {}
 	end
 	local loaded, vendorPrice, classID, bindType = SellItemFacts(itemLink)
 	local pricedLink = itemLink
@@ -3351,18 +3393,13 @@ local function ItemSellLine(itemLink, qty)
 		end
 	end
 	if not loaded then
-		return nil, true
+		return { waiting = true }
 	end
-	local blocked
 	if BindBlocksAuction(bindType) then
-		blocked = true
-	end
-	-- Quest class (12) is not enough to skip. Bind 1 / 4 still cannot post.
-	if blocked then
-		return "Can not be posted on auction house, sorry"
+		return { special = "Can not be posted on auction house, sorry" }
 	end
 	if Secret(vendorPrice) or Secret(bindType) then
-		return "No Auction Data"
+		return { special = "No Auction Data" }
 	end
 	vendorPrice = tonumber(vendorPrice) or 0
 	local id = ItemIDFromLink(itemLink) or ItemIDFromLink(pricedLink)
@@ -3370,33 +3407,76 @@ local function ItemSellLine(itemLink, qty)
 	local auctionPrice = applyUndercut(marketUnit)
 	if type(auctionPrice) ~= "number" then
 		if vendorPrice > 0 then
-			return "Vendor it: no auction data"
+			return { special = "Vendor it: no auction data", letter = "V" }
 		end
-		return "No Auction Data"
+		return { special = "No Auction Data" }
 	end
 	local verdict = SellVerdict(auctionPrice, vendorPrice)
 	if type(verdict) ~= "table" or type(verdict.chatLine) ~= "string" then
-		return "No Auction Data"
+		return { special = "No Auction Data" }
 	end
-	local line
+	return { verdict = verdict, vendorPrice = vendorPrice, qty = qty }
+end
+
+local function ItemSellLine(itemLink, qty)
+	local parts = ItemSellParts(itemLink, qty)
+	if parts.waiting then
+		return nil, true
+	end
+	if type(parts.special) == "string" then
+		return parts.special
+	end
+	local verdict = parts.verdict
+	if type(verdict) ~= "table" then
+		return
+	end
+	qty = parts.qty or 1
+	local vendorPrice = tonumber(parts.vendorPrice) or 0
 	if qty > 1 then
 		verdict.profit = verdict.profit * qty
 		local qtyNote = " (x" .. qty .. ")"
 		if verdict.beatsVendor then
-			line = "AH it: " .. formatChatMoney(verdict.profit) .. VendorCompareNote(verdict.profit, vendorPrice, qty, true, formatChatMoney)
-		elseif vendorPrice > 0 then
-			if verdict.profit > 0 then
-				line = "Vendor it: AH " .. formatChatMoney(verdict.profit) .. VendorCompareNote(verdict.profit, vendorPrice, qty, false, formatChatMoney)
-			else
-				line = "Vendor it: " .. formatChatMoney(-verdict.profit) .. " loss if posted on AH" .. qtyNote
-			end
-		else
-			line = "non-vendorable: " .. formatChatMoney(-verdict.profit) .. " loss if posted on AH" .. qtyNote
+			return "AH it: " .. formatChatMoney(verdict.profit) .. VendorCompareNote(verdict.profit, vendorPrice, qty, true, formatChatMoney)
 		end
-	else
-		line = verdict.chatLine
+		if vendorPrice > 0 then
+			if verdict.profit > 0 then
+				return "Vendor it: AH " .. formatChatMoney(verdict.profit) .. VendorCompareNote(verdict.profit, vendorPrice, qty, false, formatChatMoney)
+			end
+			return "Vendor it: " .. formatChatMoney(-verdict.profit) .. " loss if posted on AH" .. qtyNote
+		end
+		return "non-vendorable: " .. formatChatMoney(-verdict.profit) .. " loss if posted on AH" .. qtyNote
 	end
-	return line
+	return verdict.chatLine
+end
+
+-- Tooltip Result line: Result (A): gold (gold >V). Chat still uses ItemSellLine.
+local function ItemResultLine(itemLink, qty)
+	local parts = ItemSellParts(itemLink, qty)
+	if parts.waiting then
+		return nil, true
+	end
+	if type(parts.special) == "string" then
+		if parts.letter == "V" then
+			return "Result (" .. TAG_V .. "): No Auction Data"
+		end
+		return "Result: " .. parts.special
+	end
+	local verdict = parts.verdict
+	if type(verdict) ~= "table" then
+		return
+	end
+	qty = parts.qty or 1
+	local vendorPrice = tonumber(parts.vendorPrice) or 0
+	local profit = tonumber(verdict.profit) or 0
+	if qty > 1 then
+		profit = profit * qty
+	end
+	local note = AVCompareNote(profit, vendorPrice, qty, verdict.beatsVendor)
+	local letter = AVLetter(verdict.beatsVendor, vendorPrice)
+	if profit > 0 then
+		return "Result (" .. letter .. "): " .. formatGold(profit) .. note
+	end
+	return "Result (" .. letter .. "): " .. formatGold(-profit) .. note
 end
 
 local pendingItemSells = {}
@@ -4201,10 +4281,6 @@ function Auctionworthy:ShowNoAuctionData()
 	return options.showNoAuctionData and true or false
 end
 
-function Auctionworthy:VendorRowByItemID(itemID)
-	return VendorListingRow(itemID)
-end
-
 function Auctionworthy:VendorBuyPriceByItemID(itemID)
 	local row = VendorListingRow(itemID)
 	if type(row) ~= "table" or row.limited then
@@ -4310,20 +4386,12 @@ function Auctionworthy:ItemLink(itemID)
 	return ItemLinkFromID(itemID)
 end
 
-function Auctionworthy:IsCrateName(name)
-	return IsWaylaidCrateName(name) and true or false
-end
-
 function Auctionworthy:CachedBundles(link)
 	return CachedCrateBundles(link)
 end
 
 function Auctionworthy:CheapestLine(bundles, qty)
 	return CheapestFillLine(bundles, qty)
-end
-
-function Auctionworthy:EmptyValueLine(link, qty)
-	return EmptyCrateValueLine(link, qty)
 end
 
 function Auctionworthy:IsCrateLink(link)
@@ -4338,6 +4406,10 @@ function Auctionworthy:ItemSellLine(link, qty)
 	return ItemSellLine(link, qty)
 end
 
+function Auctionworthy:ItemResultLine(link, qty)
+	return ItemResultLine(link, qty)
+end
+
 function Auctionworthy:ShowBagTags()
 	return options.showBagTags and true or false
 end
@@ -4346,6 +4418,9 @@ end
 function Auctionworthy:ItemAVLetter(link)
 	if type(link) ~= "string" or Secret(link) or link == "" then
 		return
+	end
+	if Auctionworthy.IsOwnedProfessionTool and Auctionworthy:IsOwnedProfessionTool(link) then
+		return "X"
 	end
 	local line, waiting = ItemSellLine(link)
 	if waiting then
@@ -4426,44 +4501,6 @@ function Auctionworthy:ScanBusy()
 	end
 	return Auctionworthy:ScanActive() and true or false
 end
-
-function Auctionworthy:ItemName(link)
-	local name, full = ItemInfo(link)
-	if Secret(name) then
-		name = nil
-	end
-	if Secret(full) then
-		full = nil
-	end
-	return name, full
-end
-
-function Auctionworthy:ReadBundles(link, callback)
-	WithCrateBundles(link, callback)
-end
-
-function Auctionworthy:WhenReady(link, callback)
-	WhenItemReady(link, callback)
-end
-
-function Auctionworthy:WhisperLine(text, who)
-	SendShareLine(text, "WHISPER", who)
-end
-
-function Auctionworthy:ShareIsBusy()
-	local now = GetTime and GetTime() or 0
-	return shareBusy or (now - lastShareAt) < 0.4
-end
-
-function Auctionworthy:LockShare()
-	lastShareAt = GetTime and GetTime() or 0
-	shareBusy = true
-end
-
-function Auctionworthy:ReleaseShare()
-	ReleaseShareLater()
-end
-
 
 SLASH_AUCTIONWORTHY1 = "/auctionworthy"
 SLASH_AUCTIONWORTHY2 = "/worthy"

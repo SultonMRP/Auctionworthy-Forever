@@ -4,7 +4,17 @@ WotLK Auctionworthy ported to **WoW Forever / Camelot** (`Interface 16001`). Too
 
 Auctionator is optional; prices stay empty until it is enabled. Worthy never writes Auctionator’s saved variables.
 
-`/worthy` or `/auctionworthy` opens options. `/worthy help` lists chat and click behavior. `/worthy refresh` re-reads Auctionator undercut without a `/reload`. Hold Shift on a tooltip for full-stack numbers.
+`/worthy` or `/auctionworthy` opens options. `/worthy help` lists chat and click behavior. `/worthy refresh` re-reads Auctionator undercut without a `/reload`.
+
+## Tooltips
+
+Item tips can show auction costs, auction price, profit or loss, vendor value, and undercut. Profit uses a green **A** (auction) or red **V** (vendor), same idea as bag tags. Hold **Shift** to expand Brief Profit and to show Auction it! / Sell to vendor! Chat and `?` replies still use AH it / Vendor it.
+
+Recipes show Result for the crafted item. Hold Shift for Material (AH) and Material (Vendor). That Shift expand also works on recipe links in OneForAll, chat, and loot.
+
+## Options
+
+Esc → Options → AddOns → Auctionworthy-Forever. Search finds ticks by name (type Brief for Brief Profit). General, Tooltips, and Gather List use the game’s own checkboxes, sliders, and dropdowns. Crate Query is on the main page; the box shows `?` until you change the prefix.
 
 ## Undercut
 

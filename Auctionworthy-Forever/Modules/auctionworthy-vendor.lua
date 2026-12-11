@@ -66,17 +66,13 @@ function Auctionworthy:VendorAuctionCut(auctionPrice)
 	return math.floor(auctionPrice * 0.05)
 end
 
-function Auctionworthy:VendorAuctionCosts(auctionPrice)
-	return Auctionworthy:VendorAuctionCut(auctionPrice)
-end
-
 function Auctionworthy:VendorVerdict(auctionPrice, vendorPrice)
 	auctionPrice = tonumber(auctionPrice)
 	if not auctionPrice then
 		return
 	end
 	vendorPrice = tonumber(vendorPrice) or 0
-	local costs = Auctionworthy:VendorAuctionCosts(auctionPrice)
+	local costs = Auctionworthy:VendorAuctionCut(auctionPrice)
 	local profit = auctionPrice - costs
 	local deposit = Auctionworthy:VendorDeposit(vendorPrice)
 	local beatsVendor = profit > vendorPrice

@@ -30,7 +30,7 @@ local watch
 local bagGlowHooked
 local bagAddonHooked = {}
 
-local Secret, Open, PublicString, PublicNumber = AuctionworthyStringCheck.Locals()
+local Secret, PublicString = AuctionworthyStringCheck.Locals()
 
 local function Skip()
 	return Auctionworthy.SkipClicks and Auctionworthy:SkipClicks()

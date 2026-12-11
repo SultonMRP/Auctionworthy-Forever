@@ -1,179 +1,101 @@
--- Game Options → AddOns → Auctionworthy-Forever, with subcategories like Auctionator.
+-- Game Options → AddOns → Auctionworthy-Forever. Native Settings rows
+-- (CreateCheckbox / CreateSlider / CreateDropdown). Search matches the option name.
 
 local optionsCategory
-local optionChecks = {}
-local optionSliders = {}
 
 local GENERAL_CHECKS = {
-	{ label = "Self check", key = "selfCheck" },
-	{ label = "A/V on bag and bank icons", key = "showBagTags" },
-	{ label = "Ignore ? requests", key = "ignoreQuestionRequests" },
+	{ label = "A/V on bag and bank icons", key = "showBagTags", tip = "Green A (auction), red V (vendor), or orange X (profession tool) on bag and bank icons." },
+	{ label = "Ignore ? requests", key = "ignoreQuestionRequests", tip = "Do not reply when someone (or you) posts ? plus an item link in chat." },
+	{ label = "Self check", key = "selfCheck", tip = "Answer your own ? item-link questions in chat." },
+	{ label = "Tool Check", key = "toolCheck", tip = "If you have that profession: orange X on tools, vendor confirm, hide the last copy from Auctionator Selling. Extra copies still list." },
 }
 
-local TOOLTIP_CHECKS = {
-	{ label = "Combat Check", key = "tooltipCombatCheck", color = { 1, 0.5, 0 } },
-	{ label = "Process gray quality items", key = "processGrayQuality" },
-	{ label = "Show Auction Costs", key = "showAuctionCosts" },
-	{ label = "Show Auction Price", key = "showAuctionPrice" },
-	{ label = "Show Profit/Loss Options", key = "showProfitOptions" },
-	{ label = "Show No Auction Data", key = "showNoAuctionData" },
-	{ label = "Price the current stack", key = "showFullStack" },
-	{ label = "Show Decision Text", key = "showDecisionText" },
-	{ label = "Apply Auctionator undercut", key = "applyUndercut" },
-	{ label = "Show Undercut", key = "showUndercut" },
-	{ label = "Show vendor value", key = "showVendorValue" },
-	{ label = "Waylaid/writ info", key = "waylaidInfo" },
+local TOOLTIP_SECTIONS = {
+	{
+		title = "Combat",
+		checks = {
+			{ label = "Combat Check", key = "tooltipCombatCheck", tip = "Hide Auctionworthy tooltip lines while you are in combat." },
+		},
+	},
+	{
+		title = "Recipes",
+		checks = {
+			{ label = "Recipe phrasing", key = "recipePhrase", tip = "On patterns and profession recipes: Result for the crafted item. Hold Shift for Material (AH) and Material (Vendor). Unlimited vendor mats (thread, dye) stay on Vendor; limited vendor stock is not used." },
+		},
+	},
+	{
+		title = "Sell lines",
+		checks = {
+			{ label = "Brief Profit", key = "briefProfit", tip = "Only the Profit (A) / Profit (V) line. Press shift to show hidden values and Auction it! / Sell to vendor!." },
+			{ label = "Price the current stack", key = "showFullStack", tip = "Price the stack count you are hovering, not a single item." },
+			{ label = "Process gray quality items", key = "processGrayQuality", tip = "Price poor-quality junk. Off skips gray items." },
+			{ label = "Show Auction Costs", key = "showAuctionCosts", tip = "Show the 5% auction house cut and the deposit on the tooltip." },
+			{ label = "Show Auction Price", key = "showAuctionPrice", tip = "Show the posting price (after undercut, if that is on)." },
+			{ label = "Show No Auction Data", key = "showNoAuctionData", tip = "Show a magenta No Auction Data line when Auctionator has no price." },
+			{ label = "Show Profit/Loss Options", key = "showProfitOptions", tip = "Show profit or loss after the 5% cut, plus how that compares to vendor." },
+			{ label = "Show vendor value", key = "showVendorValue", tip = "Show what a vendor pays for the item. Merchant windows always show this." },
+		},
+	},
+	{
+		title = "Undercut",
+		checks = {
+			{ label = "Apply Auctionator undercut", key = "applyUndercut", tip = "Use Auctionator's undercut on the posting price we compare to vendor." },
+			{ label = "Show Undercut", key = "showUndercut", tip = "Show how much the undercut changed the market price." },
+		},
+	},
+	{
+		title = "Waylaid / writ",
+		checks = {
+			{ label = "Waylaid/writ info", key = "waylaidInfo", tip = "On empty Waylaid crates and Craftsman's Writs, show fill-bundle costs before auction values." },
+		},
+	},
 }
 
 local GATHER_CHECKS = {
-	{ label = "Show gather list", key = "showGatherList" },
-	{ label = "Show all gather professions in list", key = "showAllGatherProfessions" },
+	{ label = "Show all gather professions in list", key = "showAllGatherProfessions", tip = "List herbs, ore, and leather even if you do not have that gathering skill." },
+	{ label = "Show gather list", key = "showGatherList", tip = "Show the on-screen herb / ore / leather list. Ctrl+click a header to drag." },
 }
 
-local Secret, Open, PublicString, PublicNumber = AuctionworthyStringCheck.Locals()
+local Secret, PublicString = AuctionworthyStringCheck.Locals()
 
 local function OptionOn(key)
 	return Auctionworthy:GetOption(key) and true or false
 end
 
-local function AddChecks(parent, last, list)
-	for _, checkbox in ipairs(list) do
-		local n = #optionChecks + 1
-		local cb = CreateFrame("CheckButton", "AuctionworthyOption" .. n, parent, "UICheckButtonTemplate")
-		if last then
-			cb:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, -4)
-		else
-			cb:SetPoint("TOPLEFT", parent, "TOPLEFT", 14, -56)
-		end
-		local label = _G[cb:GetName() .. "Text"]
-		label:SetFontObject(GameFontHighlight)
-		label:SetText(checkbox.label)
-		if type(checkbox.color) == "table" then
-			label:SetTextColor(checkbox.color[1], checkbox.color[2], checkbox.color[3])
-		end
-		cb.optionKey = checkbox.key
-		cb:SetChecked(OptionOn(checkbox.key))
-		cb:SetScript("OnClick", function(self)
-			local checked = self:GetChecked()
-			if Auctionworthy:Secret(checked) then
-				return
-			end
-			Auctionworthy:SetOption(self.optionKey, checked and true or false)
-			if (self.optionKey == "showBagTags" or self.optionKey == "processGrayQuality") and Auctionworthy.RefreshBagTags then
-				Auctionworthy:RefreshBagTags()
-			end
-			if (self.optionKey == "showAllGatherProfessions" or self.optionKey == "showGatherList") and Auctionworthy.RefreshGatherSnapshot then
-				Auctionworthy:RefreshGatherSnapshot()
-			elseif self.optionKey == "showGatherList" and Auctionworthy.UpdateGatherList then
-				Auctionworthy:UpdateGatherList()
-			end
-		end)
-		optionChecks[n] = cb
-		last = cb
+local function ApplyOptionSideEffects(key)
+	if key == "toolCheck" and Auctionworthy.RefreshToolCheck then
+		Auctionworthy:RefreshToolCheck()
 	end
-	return last
+	if (key == "showBagTags" or key == "processGrayQuality") and Auctionworthy.RefreshBagTags then
+		Auctionworthy:RefreshBagTags()
+	end
+	if (key == "showAllGatherProfessions" or key == "showGatherList") and Auctionworthy.RefreshGatherSnapshot then
+		Auctionworthy:RefreshGatherSnapshot()
+	end
+	if key == "showGatherList" and Auctionworthy.UpdateGatherList then
+		Auctionworthy:UpdateGatherList()
+	end
+	if (key == "gatherListScale" or key == "gatherListAlpha") and Auctionworthy.ApplyGatherListLook then
+		Auctionworthy:ApplyGatherListLook()
+	end
 end
 
-local function AddSlider(parent, last, spec)
-	local name = spec.name
-	local slider = CreateFrame("Slider", name, parent, "OptionsSliderTemplate")
-	slider:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 8, -28)
-	slider:SetWidth(240)
-	slider:SetMinMaxValues(spec.min, spec.max)
-	slider:SetValueStep(spec.step or 1)
-	if slider.SetObeyStepOnDrag then
-		slider:SetObeyStepOnDrag(true)
-	end
-	local title = _G[name .. "Text"]
-	local low = _G[name .. "Low"]
-	local high = _G[name .. "High"]
-	if title then
-		title:SetText(spec.label)
-	end
-	if low then
-		low:SetText(spec.low)
-	end
-	if high then
-		high:SetText(spec.high)
-	end
-	slider.toSaved = spec.toSaved
-	slider.fromSaved = spec.fromSaved
-	slider.optionKey = spec.key
-	local shown = spec.fromSaved(Auctionworthy:GetOption(spec.key))
-	if type(shown) == "number" and not Secret(shown) then
-		slider:SetValue(shown)
-	end
-	slider:SetScript("OnValueChanged", function(self, value)
-		if Secret(value) then
-			return
-		end
-		value = tonumber(value)
-		if not value then
-			return
-		end
-		Auctionworthy:SetOption(self.optionKey, self.toSaved(value))
-		if Auctionworthy.ApplyGatherListLook then
-			Auctionworthy:ApplyGatherListLook()
-		end
-	end)
-	optionSliders[#optionSliders + 1] = slider
-	return slider
-end
-
-local function MakeCanvas(frameName, titleText, noteText)
+local function MakeLanding(frameName, titleText, noteText)
 	local frame = CreateFrame("Frame", frameName)
 	frame.name = titleText
-	local scroll = CreateFrame("ScrollFrame", frameName .. "Scroll", frame, "UIPanelScrollFrameTemplate")
-	scroll:SetPoint("TOPLEFT", 4, -8)
-	scroll:SetPoint("BOTTOMRIGHT", -28, 8)
-	scroll:EnableMouseWheel(true)
-	local content = CreateFrame("Frame", frameName .. "Content", scroll)
-	content:SetSize(540, 560)
-	scroll:SetScrollChild(content)
-	local title = content:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 	title:SetPoint("TOPLEFT", 16, -16)
 	title:SetText(titleText)
-	local info = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	local info = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	info:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
 	info:SetJustifyH("LEFT")
 	info:SetWidth(520)
 	info:SetText(noteText)
-	scroll:SetScript("OnMouseWheel", function(self, delta)
-		if Secret(delta) then
-			return
-		end
-		local bar = _G[frameName .. "ScrollScrollBar"]
-		if not bar or not bar.GetValue then
-			return
-		end
-		local value = bar:GetValue()
-		if Secret(value) then
-			return
-		end
-		delta = tonumber(delta) or 0
-		value = tonumber(value) or 0
-		bar:SetValue(value - delta * 40)
-	end)
-	scroll:SetScript("OnSizeChanged", function()
-		local w = scroll:GetWidth()
-		if Secret(w) or type(w) ~= "number" or w < 40 then
-			w = 540
-		end
-		content:SetWidth(w)
-		info:SetWidth(math.max(200, w - 36))
-	end)
-	return frame, content
+	return frame, info
 end
 
-local function RegisterCategory(frame, parentCat)
+local function RegisterCategory(frame)
 	if Settings and Settings.RegisterCanvasLayoutCategory then
-		if parentCat and Settings.RegisterCanvasLayoutSubcategory then
-			local sub = Settings.RegisterCanvasLayoutSubcategory(parentCat, frame, frame.name)
-			if Settings.RegisterAddOnCategory then
-				Settings.RegisterAddOnCategory(sub)
-			end
-			return parentCat
-		end
 		local cat = Settings.RegisterCanvasLayoutCategory(frame, "Auctionworthy-Forever")
 		if Settings.RegisterAddOnCategory then
 			Settings.RegisterAddOnCategory(cat)
@@ -181,12 +103,240 @@ local function RegisterCategory(frame, parentCat)
 		return cat
 	end
 	if InterfaceOptions_AddCategory then
-		if parentCat then
-			frame.parent = "Auctionworthy-Forever"
-		end
 		InterfaceOptions_AddCategory(frame)
 	end
-	return parentCat or true
+	return true
+end
+
+local function BindSetting(setting, key)
+	if type(setting) ~= "table" or not setting.SetValueChangedCallback then
+		return
+	end
+	pcall(setting.SetValueChangedCallback, setting, function(_, value)
+		if Auctionworthy:Secret(value) then
+			return
+		end
+		ApplyOptionSideEffects(key)
+	end)
+end
+
+local function SavedTable()
+	if type(AuctionworthySavedOptions) == "table" then
+		return AuctionworthySavedOptions
+	end
+end
+
+local function RegisterCheckboxSetting(category, key, name, default, tip)
+	if type(category) ~= "table" or not Settings or not Settings.RegisterAddOnSetting or not Settings.CreateCheckbox then
+		return
+	end
+	local tbl = SavedTable()
+	if not tbl then
+		return
+	end
+	local ok, setting = pcall(Settings.RegisterAddOnSetting, category, "Auctionworthy_" .. key, key, tbl, "boolean", name, default and true or false)
+	if not ok or type(setting) ~= "table" then
+		return
+	end
+	pcall(Settings.CreateCheckbox, category, setting, tip)
+	BindSetting(setting, key)
+end
+
+local function AddSettingsHeader(category, title)
+	if type(category) ~= "table" or type(title) ~= "string" then
+		return
+	end
+	local layout
+	if SettingsPanel and SettingsPanel.GetLayout then
+		local ok, found = pcall(SettingsPanel.GetLayout, SettingsPanel, category)
+		if ok then
+			layout = found
+		end
+	end
+	if type(layout) ~= "table" or not layout.AddInitializer then
+		return
+	end
+	if CreateSettingsListSectionHeaderInitializer then
+		pcall(layout.AddInitializer, layout, CreateSettingsListSectionHeaderInitializer(title))
+		return
+	end
+	if Settings.CreateElementInitializer then
+		pcall(layout.AddInitializer, layout, Settings.CreateElementInitializer("SettingsListSectionHeaderTemplate", { name = title, tooltip = title }))
+	end
+end
+
+local function RegisterChecks(category, list)
+	if type(list) ~= "table" then
+		return
+	end
+	for i = 1, #list do
+		local row = list[i]
+		if type(row) == "table" and type(row.key) == "string" and type(row.label) == "string" then
+			RegisterCheckboxSetting(category, row.key, row.label, OptionOn(row.key), row.tip)
+		end
+	end
+end
+
+local function RegisterVerticalSubcategory(parentCat, name)
+	if type(parentCat) ~= "table" or not Settings or not Settings.RegisterVerticalLayoutSubcategory then
+		return
+	end
+	local ok, category = pcall(Settings.RegisterVerticalLayoutSubcategory, parentCat, name)
+	if not ok or type(category) ~= "table" then
+		return
+	end
+	if Settings.RegisterAddOnCategory then
+		pcall(Settings.RegisterAddOnCategory, category)
+	end
+	return category
+end
+
+local function RegisterShareDropdown(category)
+	if type(category) ~= "table" or not Settings or not Settings.RegisterAddOnSetting or not Settings.CreateDropdown or not Settings.CreateControlTextContainer then
+		return
+	end
+	local tbl = SavedTable()
+	if not tbl then
+		return
+	end
+	local default = "ALT"
+	local cur = Auctionworthy:GetOption("shareModifier")
+	if type(cur) == "string" and not Auctionworthy:Secret(cur) then
+		default = cur
+	end
+	local ok, setting = pcall(Settings.RegisterAddOnSetting, category, "Auctionworthy_shareModifier", "shareModifier", tbl, "string", "Waylaid/writ share key", default)
+	if not ok or type(setting) ~= "table" then
+		return
+	end
+	local function GetOptions()
+		local container = Settings.CreateControlTextContainer()
+		for _, entry in ipairs(Auctionworthy:ShareModifiers()) do
+			container:Add(entry.key, entry.label)
+		end
+		return container:GetData()
+	end
+	pcall(Settings.CreateDropdown, category, setting, GetOptions, "Hold this key and click a Waylaid crate or Craftsman's Writ to share the cheapest fill.")
+end
+
+local function RegisterNumberSlider(category, key, name, minV, maxV, step, default, tip, formatFn)
+	if type(category) ~= "table" or not Settings or not Settings.RegisterAddOnSetting or not Settings.CreateSlider or not Settings.CreateSliderOptions then
+		return
+	end
+	local tbl = SavedTable()
+	if not tbl then
+		return
+	end
+	local ok, setting = pcall(Settings.RegisterAddOnSetting, category, "Auctionworthy_" .. key, key, tbl, "number", name, default)
+	if not ok or type(setting) ~= "table" then
+		return
+	end
+	local sliderOptions = Settings.CreateSliderOptions(minV, maxV, step)
+	if type(sliderOptions) == "table" and sliderOptions.SetLabelFormatter and formatFn and MinimalSliderWithSteppersMixin and MinimalSliderWithSteppersMixin.Label then
+		pcall(sliderOptions.SetLabelFormatter, sliderOptions, MinimalSliderWithSteppersMixin.Label.Right, formatFn)
+	end
+	pcall(Settings.CreateSlider, category, setting, sliderOptions, tip)
+	BindSetting(setting, key)
+end
+
+local function RegisterTooltipVertical(parentCat)
+	local category = RegisterVerticalSubcategory(parentCat, "Tooltips")
+	if not category then
+		return
+	end
+	for i = 1, #TOOLTIP_SECTIONS do
+		local section = TOOLTIP_SECTIONS[i]
+		AddSettingsHeader(category, section.title)
+		RegisterChecks(category, section.checks)
+	end
+end
+
+local function RegisterGeneralVertical(parentCat)
+	local category = RegisterVerticalSubcategory(parentCat, "General")
+	if not category then
+		return
+	end
+	RegisterChecks(category, GENERAL_CHECKS)
+	RegisterShareDropdown(category)
+end
+
+local function RegisterGatherVertical(parentCat)
+	local category = RegisterVerticalSubcategory(parentCat, "Gather List")
+	if not category then
+		return
+	end
+	RegisterChecks(category, GATHER_CHECKS)
+	RegisterNumberSlider(category, "gatherListScale", "Scale", 0.5, 2, 0.05, 1, "Size of the on-screen gather list.", function(value)
+		value = tonumber(value) or 1
+		return math.floor(value * 100 + 0.5) .. "%"
+	end)
+	RegisterNumberSlider(category, "gatherListAlpha", "Transparency", 0.2, 1, 0.05, 1, "How see-through the on-screen gather list is. Solid is easier to read.", function(value)
+		value = tonumber(value) or 1
+		if value >= 0.99 then
+			return "Solid"
+		end
+		return math.floor((1 - value) * 100 + 0.5) .. "%"
+	end)
+end
+
+local function QueryPrefixText()
+	local text = Auctionworthy:CrateQuery()
+	if Secret(text) or type(text) ~= "string" or text == "" then
+		return "?"
+	end
+	return text
+end
+
+local function PaintQueryBox(box)
+	box:SetText(QueryPrefixText())
+	if box.SetCursorPosition then
+		pcall(box.SetCursorPosition, box, 0)
+	end
+	if box.SetTextColor then
+		box:SetTextColor(1, 1, 1, 1)
+	end
+end
+
+local function CommitQueryBox(box)
+	local typed = PublicString(box:GetText())
+	if typed then
+		Auctionworthy:CommitCrateQuery(typed)
+	end
+	PaintQueryBox(box)
+end
+
+local function MakeQueryBox(parent, anchor)
+	local queryBox
+	local okBox, madeBox = pcall(CreateFrame, "EditBox", "AuctionworthyCrateQueryBox", parent, "LargeInputBoxTemplate")
+	if okBox and type(madeBox) == "table" then
+		queryBox = madeBox
+	else
+		queryBox = CreateFrame("EditBox", "AuctionworthyCrateQueryBox", parent, "InputBoxTemplate")
+	end
+	queryBox:SetSize(120, 24)
+	queryBox:SetPoint("LEFT", anchor, "RIGHT", 16, 0)
+	queryBox:SetAutoFocus(false)
+	queryBox:SetMaxLetters(Auctionworthy:CrateQueryMax())
+	queryBox:SetFontObject(ChatFontNormal)
+	queryBox:SetTextInsets(8, 8, 0, 0)
+	queryBox:SetJustifyH("LEFT")
+	if queryBox.Instructions and queryBox.Instructions.SetText then
+		queryBox.Instructions:SetText("?")
+	end
+	PaintQueryBox(queryBox)
+	queryBox:SetScript("OnShow", PaintQueryBox)
+	queryBox:SetScript("OnEditFocusGained", function(self)
+		self:HighlightText()
+	end)
+	queryBox:SetScript("OnEnterPressed", function(self)
+		CommitQueryBox(self)
+		self:ClearFocus()
+	end)
+	queryBox:SetScript("OnEscapePressed", function(self)
+		PaintQueryBox(self)
+		self:ClearFocus()
+	end)
+	queryBox:SetScript("OnEditFocusLost", CommitQueryBox)
+	return queryBox
 end
 
 local function EnsureOptionsPanel()
@@ -194,193 +344,29 @@ local function EnsureOptionsPanel()
 		return AuctionworthyOptionsFrame
 	end
 
-	local template = BackdropTemplateMixin and "BackdropTemplate" or nil
-	local parent = MakeCanvas(
+	local parent, info = MakeLanding(
 		"AuctionworthyOptionsFrame",
 		"Auctionworthy-Forever",
 		"Auctionator prices. /worthy  ·  /worthy refresh  ·  /worthy help\nPick a category on the left."
 	)
 
-	local general, generalContent = MakeCanvas(
-		"AuctionworthyOptionsGeneral",
-		"General",
-		"Chat, bags, and crate share. Tooltip lines are under Tooltips."
-	)
-	local last = AddChecks(generalContent, nil, GENERAL_CHECKS)
-
-	local shareLabel = generalContent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	shareLabel:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 32, -12)
-	shareLabel:SetText("Waylaid/writ share key")
-
-	local drop = CreateFrame("Button", "AuctionworthyShareKeyButton", generalContent, "UIPanelButtonTemplate")
-	drop:SetSize(80, 22)
-	drop:SetPoint("LEFT", shareLabel, "RIGHT", 12, 0)
-	drop:SetText(Auctionworthy:ShareModifierLabel())
-
-	local menu = CreateFrame("Frame", "AuctionworthyShareKeyMenu", generalContent, template)
-	menu:SetSize(80, 68)
-	menu:SetPoint("TOPLEFT", drop, "BOTTOMLEFT", 0, -2)
-	menu:SetFrameLevel(generalContent:GetFrameLevel() + 20)
-	menu:EnableMouse(true)
-	menu:Hide()
-	if menu.SetBackdrop then
-		menu:SetBackdrop({
-			bgFile = "Interface/Tooltips/UI-Tooltip-Background",
-			edgeFile = "Interface/Tooltips/UI-Tooltip-Border",
-			tile = true, tileSize = 16, edgeSize = 16,
-			insets = { left = 3, right = 3, top = 3, bottom = 3 },
-		})
-		menu:SetBackdropColor(0, 0, 0, 1)
-	end
-
-	for i, entry in ipairs(Auctionworthy:ShareModifiers()) do
-		local row = CreateFrame("Button", nil, menu)
-		row:SetSize(74, 20)
-		row:SetPoint("TOPLEFT", 3, -4 - (i - 1) * 20)
-		local rowText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-		rowText:SetPoint("LEFT", 8, 0)
-		rowText:SetText(entry.label)
-		row:SetScript("OnEnter", function()
-			rowText:SetTextColor(1, 0.82, 0)
-		end)
-		row:SetScript("OnLeave", function()
-			rowText:SetTextColor(1, 1, 1)
-		end)
-		row:SetScript("OnClick", function()
-			Auctionworthy:SetOption("shareModifier", entry.key)
-			drop:SetText(entry.label)
-			menu:Hide()
-		end)
-	end
-
-	drop:SetScript("OnClick", function()
-		if menu:IsShown() then
-			menu:Hide()
-		else
-			menu:Show()
-		end
-	end)
-
-	local queryLabel = generalContent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	queryLabel:SetPoint("TOPLEFT", shareLabel, "BOTTOMLEFT", 0, -16)
+	local queryLabel = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	queryLabel:SetPoint("TOPLEFT", info, "BOTTOMLEFT", 0, -24)
 	queryLabel:SetText("Crate Query")
-
-	local queryBox = CreateFrame("EditBox", "AuctionworthyCrateQueryBox", generalContent, "InputBoxTemplate")
-	queryBox:SetSize(90, 20)
-	queryBox:SetPoint("LEFT", queryLabel, "RIGHT", 16, 0)
-	queryBox:SetAutoFocus(false)
-	queryBox:SetMaxLetters(Auctionworthy:CrateQueryMax())
-	queryBox:SetFontObject(GameFontHighlight)
-	queryBox:SetText(Auctionworthy:CrateQuery())
-	queryBox:SetScript("OnEditFocusGained", function(self)
-		self:HighlightText()
-	end)
-	queryBox:SetScript("OnEnterPressed", function(self)
-		self:SetText(Auctionworthy:CommitCrateQuery(self:GetText()))
-		self:ClearFocus()
-	end)
-	queryBox:SetScript("OnEscapePressed", function(self)
-		self:SetText(Auctionworthy:CrateQuery())
-		self:ClearFocus()
-	end)
-	queryBox:SetScript("OnEditFocusLost", function(self)
-		self:SetText(Auctionworthy:CommitCrateQuery(self:GetText()))
-	end)
-
-	local shareNote = generalContent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	shareNote:SetPoint("TOPLEFT", queryLabel, "BOTTOMLEFT", 0, -16)
-	shareNote:SetWidth(500)
-	shareNote:SetJustifyH("LEFT")
-	shareNote:SetText("Share key clicks a Waylaid crate or Craftsman's Writ. Query plus one item link replies with the price. A number after the link (x10, *10, or 10) is that many.")
-
-	local tooltips, tooltipContent = MakeCanvas(
-		"AuctionworthyOptionsTooltips",
-		"Tooltips",
-		"Lines on item tips. Stack option uses the count you are hovering."
-	)
-	AddChecks(tooltipContent, nil, TOOLTIP_CHECKS)
-
-	local gather, gatherContent = MakeCanvas(
-		"AuctionworthyOptionsGather",
-		"Gather List",
-		"On-screen herb / ore / leather list. Ctrl+click a header to drag."
-	)
-	last = AddChecks(gatherContent, nil, GATHER_CHECKS)
-	AddSlider(gatherContent, last, {
-		name = "AuctionworthyGatherScale",
-		label = "Scale",
-		key = "gatherListScale",
-		min = 50,
-		max = 200,
-		step = 1,
-		low = "50%",
-		high = "200%",
-		fromSaved = function(saved)
-			local n = tonumber(saved) or 1
-			return n * 100
-		end,
-		toSaved = function(value)
-			return value / 100
-		end,
-	})
-	AddSlider(gatherContent, optionSliders[#optionSliders], {
-		name = "AuctionworthyGatherAlpha",
-		label = "Transparency",
-		key = "gatherListAlpha",
-		min = 0,
-		max = 80,
-		step = 1,
-		low = "Solid",
-		high = "Clear",
-		fromSaved = function(saved)
-			local n = tonumber(saved)
-			if not n then
-				n = 1
-			end
-			return (1 - n) * 100
-		end,
-		toSaved = function(value)
-			return 1 - (value / 100)
-		end,
-	})
-
-	general:SetScript("OnShow", function()
-		for _, cb in ipairs(optionChecks) do
-			if cb:GetParent() == generalContent then
-				cb:SetChecked(OptionOn(cb.optionKey))
-			end
-		end
-		drop:SetText(Auctionworthy:ShareModifierLabel())
-		queryBox:SetText(Auctionworthy:CrateQuery())
-	end)
-	general:SetScript("OnHide", function()
-		menu:Hide()
-	end)
-	tooltips:SetScript("OnShow", function()
-		for _, cb in ipairs(optionChecks) do
-			if cb:GetParent() == tooltipContent then
-				cb:SetChecked(OptionOn(cb.optionKey))
-			end
-		end
-	end)
-	gather:SetScript("OnShow", function()
-		for _, cb in ipairs(optionChecks) do
-			if cb:GetParent() == gatherContent then
-				cb:SetChecked(OptionOn(cb.optionKey))
-			end
-		end
-		for _, slider in ipairs(optionSliders) do
-			local shown = slider.fromSaved(Auctionworthy:GetOption(slider.optionKey))
-			if type(shown) == "number" and not Secret(shown) then
-				slider:SetValue(shown)
-			end
-		end
+	local queryBox = MakeQueryBox(parent, queryLabel)
+	local queryNote = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	queryNote:SetPoint("TOPLEFT", queryLabel, "BOTTOMLEFT", 0, -16)
+	queryNote:SetWidth(500)
+	queryNote:SetJustifyH("LEFT")
+	queryNote:SetText("Query plus one item link replies with the price. A number after the link (x10, *10, or 10) is that many.")
+	parent:SetScript("OnShow", function()
+		PaintQueryBox(queryBox)
 	end)
 
 	optionsCategory = RegisterCategory(parent)
-	RegisterCategory(general, optionsCategory)
-	RegisterCategory(tooltips, optionsCategory)
-	RegisterCategory(gather, optionsCategory)
+	RegisterGeneralVertical(optionsCategory)
+	RegisterTooltipVertical(optionsCategory)
+	RegisterGatherVertical(optionsCategory)
 
 	return parent
 end
@@ -389,16 +375,17 @@ function Auctionworthy:EnsureOptionsPanel()
 	return EnsureOptionsPanel()
 end
 
-function Auctionworthy:RefreshOptionChecks()
-	for _, cb in ipairs(optionChecks) do
-		cb:SetChecked(OptionOn(cb.optionKey))
+function Auctionworthy:SyncSetting(key, value)
+	if type(key) ~= "string" then
+		return
 	end
-	for _, slider in ipairs(optionSliders) do
-		local shown = slider.fromSaved(Auctionworthy:GetOption(slider.optionKey))
-		if type(shown) == "number" and not Secret(shown) then
-			slider:SetValue(shown)
+	if Settings and Settings.GetSetting then
+		local setting = Settings.GetSetting("Auctionworthy_" .. key)
+		if type(setting) == "table" and setting.SetValue then
+			pcall(setting.SetValue, setting, value)
 		end
 	end
+	ApplyOptionSideEffects(key)
 end
 
 function Auctionworthy:OpenOptions()

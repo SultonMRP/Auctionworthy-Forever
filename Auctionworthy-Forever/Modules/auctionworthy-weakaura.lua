@@ -63,7 +63,7 @@ AuctionworthyWA = setmetatable({}, {
 	__metatable = false,
 })
 
-local Secret, Open, PublicString, PublicNumber = AuctionworthyStringCheck.Locals()
+local Secret, PublicString, PublicNumber = AuctionworthyStringCheck.Locals()
 
 local function HasSpell(spellID)
 	if type(IsPlayerSpell) == "function" then

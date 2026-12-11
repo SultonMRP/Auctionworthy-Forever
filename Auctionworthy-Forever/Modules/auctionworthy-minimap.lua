@@ -43,11 +43,10 @@ local function ToggleGatherList()
 	end
 	local on = Auctionworthy:GetOption("showGatherList") ~= false
 	Auctionworthy:SetOption("showGatherList", not on)
-	if Auctionworthy.UpdateGatherList then
+	if Auctionworthy.SyncSetting then
+		Auctionworthy:SyncSetting("showGatherList", not on)
+	elseif Auctionworthy.UpdateGatherList then
 		Auctionworthy:UpdateGatherList()
-	end
-	if Auctionworthy.RefreshOptionChecks then
-		Auctionworthy:RefreshOptionChecks()
 	end
 end
 
@@ -57,8 +56,8 @@ local function ToggleIgnoreQuery()
 	end
 	local ignore = not Auctionworthy:GetOption("ignoreQuestionRequests")
 	Auctionworthy:SetOption("ignoreQuestionRequests", ignore)
-	if Auctionworthy.RefreshOptionChecks then
-		Auctionworthy:RefreshOptionChecks()
+	if Auctionworthy.SyncSetting then
+		Auctionworthy:SyncSetting("ignoreQuestionRequests", ignore)
 	end
 	if ignore then
 		print("|cffffd100Auctionworthy-Forever:|r ? Query disabled")

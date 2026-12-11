@@ -1,7 +1,7 @@
 -- Chat line scrape for item-link clicks. Prat sender cache.
 -- Own 200-local budget (must not live in Auctionworthy.lua).
 
-local Secret, Open, PublicString, PublicNumber = AuctionworthyStringCheck.Locals()
+local Secret, PublicString = AuctionworthyStringCheck.Locals()
 
 local function HasText(haystack, needle)
 	haystack = PublicString(haystack)
