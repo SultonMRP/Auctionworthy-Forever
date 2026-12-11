@@ -7,7 +7,7 @@ local GENERAL_CHECKS = {
 	{ label = "A/V on bag and bank icons", key = "showBagTags", tip = "Green A (auction), red V (vendor), or orange X (profession tool) on bag and bank icons." },
 	{ label = "Ignore ? requests", key = "ignoreQuestionRequests", tip = "Do not reply when someone (or you) posts ? plus an item link in chat." },
 	{ label = "Self check", key = "selfCheck", tip = "Answer your own ? item-link questions in chat." },
-	{ label = "Tool Check", key = "toolCheck", tip = "If you have that profession: orange X on tools, vendor confirm, hide the last copy from Auctionator Selling. Extra copies still list." },
+	{ label = "Tool Check", key = "toolCheck", tip = "If you have that profession: orange X on tools, a Buy back prompt if you vendor one, hide the last copy from Auctionator Selling. Extra copies still list." },
 }
 
 local TOOLTIP_SECTIONS = {

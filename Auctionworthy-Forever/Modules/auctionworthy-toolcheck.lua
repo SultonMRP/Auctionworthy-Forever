@@ -62,10 +62,9 @@ local NAME_TOOLS = {
 }
 
 local owned = {}
-local skipUse
-local pendingBag
-local pendingSlot
+local pendingBuyback
 local wrappedAH
+local vendorHooked
 
 local function OptionOn()
 	return Auctionworthy:GetOption("toolCheck") and true or false
@@ -266,32 +265,60 @@ end
 
 local vendorDialog
 
-local function ConfirmSell()
-	local bag, slot = pendingBag, pendingSlot
-	pendingBag = nil
-	pendingSlot = nil
+local function HideVendorDialog()
+	pendingBuyback = nil
 	if vendorDialog then
 		vendorDialog:Hide()
-	end
-	if bag == nil or slot == nil then
-		return
-	end
-	skipUse = true
-	if C_Container and type(C_Container.UseContainerItem) == "function" then
-		C_Container.UseContainerItem(bag, slot)
-		return
-	end
-	if type(UseContainerItem) == "function" then
-		UseContainerItem(bag, slot)
 	end
 end
 
-local function CancelSell()
-	pendingBag = nil
-	pendingSlot = nil
-	if vendorDialog then
-		vendorDialog:Hide()
+local function BuybackLink(index)
+	index = tonumber(index)
+	if not index or index < 1 then
+		return
 	end
+	if C_MerchantFrame and C_MerchantFrame.GetBuybackItemLink then
+		local ok, link = pcall(C_MerchantFrame.GetBuybackItemLink, index)
+		if ok then
+			link = PublicString(link)
+			if link then
+				return link
+			end
+		end
+	end
+	if type(GetBuybackItemLink) == "function" then
+		local ok, link = pcall(GetBuybackItemLink, index)
+		if ok then
+			link = PublicString(link)
+			if link then
+				return link
+			end
+		end
+	end
+end
+
+local function BuybackCount()
+	if type(GetNumBuybackItems) ~= "function" then
+		return
+	end
+	local ok, n = pcall(GetNumBuybackItems)
+	if not ok then
+		return
+	end
+	n = PublicNumber(n)
+	if n and n > 0 then
+		return n
+	end
+end
+
+local function ConfirmBuyback()
+	local index = pendingBuyback
+	HideVendorDialog()
+	index = tonumber(index)
+	if not index or index < 1 or type(BuybackItem) ~= "function" then
+		return
+	end
+	BuybackItem(index)
 end
 
 local function EnsureVendorDialog()
@@ -322,16 +349,16 @@ local function EnsureVendorDialog()
 	text:SetWidth(320)
 	text:SetJustifyH("CENTER")
 	text:SetText("This is a tool required for your profession")
-	local yes = CreateFrame("Button", nil, dlg, "UIPanelButtonTemplate")
-	yes:SetSize(88, 22)
-	yes:SetPoint("BOTTOMLEFT", 40, 16)
-	yes:SetText("Yes")
-	yes:SetScript("OnClick", ConfirmSell)
-	local no = CreateFrame("Button", nil, dlg, "UIPanelButtonTemplate")
-	no:SetSize(88, 22)
-	no:SetPoint("BOTTOMRIGHT", -40, 16)
-	no:SetText("No")
-	no:SetScript("OnClick", CancelSell)
+	local buy = CreateFrame("Button", nil, dlg, "UIPanelButtonTemplate")
+	buy:SetSize(100, 22)
+	buy:SetPoint("BOTTOMLEFT", 32, 16)
+	buy:SetText("Buy back")
+	buy:SetScript("OnClick", ConfirmBuyback)
+	local keep = CreateFrame("Button", nil, dlg, "UIPanelButtonTemplate")
+	keep:SetSize(88, 22)
+	keep:SetPoint("BOTTOMRIGHT", -32, 16)
+	keep:SetText("Keep")
+	keep:SetScript("OnClick", HideVendorDialog)
 	vendorDialog = dlg
 	return dlg
 end
@@ -340,25 +367,29 @@ local function ShowVendorConfirm()
 	EnsureVendorDialog():Show()
 end
 
-local function WrapUse(fn)
-	if type(fn) ~= "function" then
-		return fn
+local function AfterVendorUse()
+	if not OptionOn() or not MerchantOpen() then
+		return
 	end
-	return function(bag, slot, ...)
-		if skipUse then
-			skipUse = nil
-			return fn(bag, slot, ...)
-		end
-		if OptionOn() and MerchantOpen() then
-			local link = ContainerLink(bag, slot)
-			if link and Auctionworthy:IsOwnedProfessionTool(link) then
-				pendingBag = bag
-				pendingSlot = slot
-				ShowVendorConfirm()
-				return
-			end
-		end
-		return fn(bag, slot, ...)
+	local n = BuybackCount()
+	if not n then
+		return
+	end
+	local link = BuybackLink(n)
+	if link and Auctionworthy:IsOwnedProfessionTool(link) then
+		pendingBuyback = n
+		ShowVendorConfirm()
+		return
+	end
+	if type(GetBuybackItemInfo) ~= "function" then
+		return
+	end
+	local ok, name = pcall(GetBuybackItemInfo, n)
+	name = ok and PublicString(name)
+	local prof = name and ProfForName(name)
+	if prof and PlayerHas(prof) then
+		pendingBuyback = n
+		ShowVendorConfirm()
 	end
 end
 
@@ -426,18 +457,17 @@ local function HookAuctionator()
 	end
 end
 
-local vendorHooked
-
 local function HookVendor()
 	if vendorHooked then
 		return
 	end
 	if C_Container and type(C_Container.UseContainerItem) == "function" then
-		C_Container.UseContainerItem = WrapUse(C_Container.UseContainerItem)
+		hooksecurefunc(C_Container, "UseContainerItem", AfterVendorUse)
 		vendorHooked = true
+		return
 	end
-	if type(_G.UseContainerItem) == "function" and _G.UseContainerItem ~= (C_Container and C_Container.UseContainerItem) then
-		_G.UseContainerItem = WrapUse(_G.UseContainerItem)
+	if type(_G.UseContainerItem) == "function" then
+		hooksecurefunc("UseContainerItem", AfterVendorUse)
 		vendorHooked = true
 	end
 end
@@ -447,11 +477,16 @@ frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("SKILL_LINES_CHANGED")
 frame:RegisterEvent("ADDON_LOADED")
+frame:RegisterEvent("MERCHANT_CLOSED")
 frame:SetScript("OnEvent", function(_, event, name)
 	if event == "ADDON_LOADED" then
 		if name == "Auctionator" then
 			HookAuctionator()
 		end
+		return
+	end
+	if event == "MERCHANT_CLOSED" then
+		HideVendorDialog()
 		return
 	end
 	RefreshOwned()
