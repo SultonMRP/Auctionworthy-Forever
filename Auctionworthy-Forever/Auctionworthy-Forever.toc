@@ -2,7 +2,7 @@
 ## Title: Auctionworthy-Forever
 ## Notes: Tooltip profit vs vendor using Auctionator prices. /auctionworthy or /worthy
 ## Author: spzilyk, SultonMRP
-## Version: 1.1.136
+## Version: 1.1.137
 ## OptionalDeps: Auctionator, Prat-3.0, BagBrother, Bagnon, Bagnonium, Baganator, MyBags, LibStub, CallbackHandler-1.0, LibDataBroker-1.1, LibDBIcon-1.0, LibSharedMedia-3.0
 ## SavedVariables: AuctionworthySavedOptions, AuctionworthyFillIDs, AuctionworthyCrateFills, AuctionworthyAtlasNames, AuctionworthyDebug
 ## IconTexture: Interface\Icons\INV_Misc_Coin_01
@@ -29,6 +29,7 @@ Modules/auctionworthy-writ.lua
 Modules/Crafting/auctionworthy-atlas.lua
 Modules/Crafting/auctionworthy-tocraft.lua
 Modules/Crafting/auctionworthy-recipephraser.lua
+Modules/Crafting/auctionworthy-shoppinglist.lua
 Modules/auctionworthy-inv.lua
 Modules/auctionworthy-chat.lua
 Modules/auctionworthy-guild.lua

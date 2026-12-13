@@ -27,6 +27,17 @@ function Auctionworthy:IsProfessionRecipeTitle(plain)
 	return PROFESSION_TITLES[t:sub(1, colon)] and true or false
 end
 
+function Auctionworthy:IsProfessionWindowTitle(plain)
+	if type(plain) ~= "string" or plain == "" then
+		return
+	end
+	local t = strlower(strtrim(plain))
+	if t == "" then
+		return
+	end
+	return PROFESSION_TITLES[t .. ":"] and true or false
+end
+
 local function Strip(text)
 	if type(text) ~= "string" then
 		return ""
@@ -275,14 +286,8 @@ function Auctionworthy:TooltipSpellID(tooltip)
 	end
 end
 
-function Auctionworthy:UpdateProfessionRecipeTooltip(tooltip, titlePrefix)
+function Auctionworthy:RecipeReagentsFromTooltip(tooltip, titlePrefix)
 	if not tooltip or (tooltip.IsForbidden and tooltip:IsForbidden()) then
-		return
-	end
-	if Auctionworthy.SkipTooltip and Auctionworthy:SkipTooltip() then
-		return
-	end
-	if Auctionworthy.GetOption and not Auctionworthy:GetOption("recipePhrase") then
 		return
 	end
 	local lines = LeftLines(tooltip)
@@ -298,15 +303,12 @@ function Auctionworthy:UpdateProfessionRecipeTooltip(tooltip, titlePrefix)
 	elseif not Auctionworthy:IsProfessionRecipeTitle(title) and not Auctionworthy:IsRecipeItemTitle(title) then
 		return
 	end
-	if HasRecipePhrase(lines) then
-		return
-	end
 	local reagents = ParseReagents(ReagentBlob(lines))
 	local spellID = Auctionworthy:TooltipSpellID(tooltip)
 	local atlas = spellID and Auctionworthy.AtlasReagents and Auctionworthy:AtlasReagents(spellID)
 	if #reagents == 0 then
 		if not atlas then
-			return
+			return title, nil, spellID
 		end
 		reagents = atlas
 	elseif atlas and #atlas == #reagents then
@@ -323,6 +325,33 @@ function Auctionworthy:UpdateProfessionRecipeTooltip(tooltip, titlePrefix)
 		if not row.id and row.name and Auctionworthy.MaterialItemID then
 			row.id = Auctionworthy:MaterialItemID(row.name)
 		end
+	end
+	if type(reagents) ~= "table" or #reagents == 0 then
+		return title, nil, spellID
+	end
+	return title, reagents, spellID
+end
+
+function Auctionworthy:UpdateProfessionRecipeTooltip(tooltip, titlePrefix)
+	if not tooltip or (tooltip.IsForbidden and tooltip:IsForbidden()) then
+		return
+	end
+	if Auctionworthy.SkipTooltip and Auctionworthy:SkipTooltip() then
+		return
+	end
+	if Auctionworthy.GetOption and not Auctionworthy:GetOption("recipePhrase") then
+		return
+	end
+	local title, reagents, spellID = Auctionworthy:RecipeReagentsFromTooltip(tooltip, titlePrefix)
+	if type(title) ~= "string" then
+		return
+	end
+	local lines = LeftLines(tooltip)
+	if HasRecipePhrase(lines) then
+		return
+	end
+	if type(reagents) ~= "table" or #reagents == 0 then
+		return
 	end
 	if not Auctionworthy.PhraseRecipeTooltip then
 		return
