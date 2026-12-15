@@ -1567,6 +1567,9 @@ local function HookAuctionatorScan()
 				end
 			elseif what == "done" then
 				auctionatorBusy = false
+				if Auctionworthy.RefreshWritDone then
+					Auctionworthy:RefreshWritDone()
+				end
 				if CaptureLoadedAuctionPrices then
 					CaptureLoadedAuctionPrices()
 				end

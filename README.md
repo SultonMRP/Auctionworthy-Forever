@@ -29,6 +29,8 @@ Undercut is a **read-only** copy of Auctionator’s account or character setting
 
 When a Waylaid crate or Craftsman’s writ is in your bags, a drop slot shows under Auctionator’s Shopping tab. Drop a crate or writ (matched from the start of the item name). Worthy scans fill or requested-goods prices, lists the cheapest item, opens buy, and sets the quantity.
 
+Writ tips show **Writ: Available** (green) or **Writ: Completed** (orange). Each character can turn a writ in once. Hover or run an Auctionator scan to check; the answer is saved for that character. Available writs get an underline on the bag A/V letter.
+
 ## Share and queries
 
 Hold the share key (options: Alt, Shift, or Ctrl) and click a crate or writ. Crates post the cheapest fill; writs post the requested goods cost. In guild, whisper, party, or raid, `?[item]` replies with auction or vendor price, plus `[Scanned 35mins ago]` from Auctionator’s last AH scan.

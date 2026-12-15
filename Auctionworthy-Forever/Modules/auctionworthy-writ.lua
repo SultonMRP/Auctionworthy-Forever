@@ -19,7 +19,168 @@ for _, list in pairs(byNeed) do
 	table.sort(list)
 end
 
-local Secret = AuctionworthyStringCheck.Locals()
+local Secret, PublicString, PublicNumber = AuctionworthyStringCheck.Locals()
+
+local questOfWrit = {}
+for writID, row in pairs(WRITS) do
+	local questID = tonumber(row and row.quest)
+	if questID and questID > 0 then
+		questOfWrit[writID] = questID
+	end
+end
+
+local function DoneStore()
+	if type(AuctionworthyWritDone) ~= "table" then
+		AuctionworthyWritDone = {}
+	end
+	return AuctionworthyWritDone
+end
+
+local function CachedStatus(questID)
+	questID = tonumber(questID)
+	if not questID or questID < 1 then
+		return
+	end
+	local saved = AuctionworthyWritDone
+	if type(saved) ~= "table" then
+		return
+	end
+	local value = saved[questID]
+	if value == nil then
+		value = saved[tostring(questID)]
+	end
+	if Secret(value) then
+		return
+	end
+	if value == true then
+		return true
+	end
+	if value == false then
+		return false
+	end
+end
+
+local function RememberStatus(questID, done)
+	questID = tonumber(questID)
+	if not questID or questID < 1 then
+		return
+	end
+	if Secret(done) or type(done) ~= "boolean" then
+		return
+	end
+	DoneStore()[questID] = done
+end
+
+local function PingQuest(questID)
+	local done
+	local api = C_QuestLog
+	if type(api) == "table" and type(api.IsQuestFlaggedCompleted) == "function" then
+		local ok, value = pcall(api.IsQuestFlaggedCompleted, questID)
+		if ok then
+			done = value
+		end
+	end
+	if done == nil and type(IsQuestFlaggedCompleted) == "function" then
+		local ok, value = pcall(IsQuestFlaggedCompleted, questID)
+		if ok then
+			done = value
+		end
+	end
+	if Secret(done) then
+		return
+	end
+	if done == true then
+		return true
+	end
+	if done == false then
+		return false
+	end
+end
+
+-- ping: mouseover only. Cached yes stays. Cached no / nothing saved hits the server, then saves.
+function Auctionworthy:WritTurnedIn(itemID, ping)
+	itemID = tonumber(itemID)
+	local questID = itemID and questOfWrit[itemID]
+	if not questID then
+		return
+	end
+	local cached = CachedStatus(questID)
+	if cached == true then
+		return true
+	end
+	if not ping then
+		return cached
+	end
+	local done = PingQuest(questID)
+	if type(done) ~= "boolean" then
+		return cached
+	end
+	if cached ~= done then
+		RememberStatus(questID, done)
+		if Auctionworthy.RefreshBagTags then
+			Auctionworthy:RefreshBagTags()
+		end
+	end
+	return done
+end
+
+function Auctionworthy:WritStillOpen(link)
+	local itemID = Auctionworthy.ItemID and Auctionworthy:ItemID(link)
+	if not itemID or not questOfWrit[itemID] then
+		return
+	end
+	return Auctionworthy:WritTurnedIn(itemID, false) == false
+end
+
+function Auctionworthy:RefreshWritDone()
+	local seen = {}
+	local changed = false
+	for _, questID in pairs(questOfWrit) do
+		if not seen[questID] then
+			seen[questID] = true
+			local cached = CachedStatus(questID)
+			if cached ~= true then
+				local done = PingQuest(questID)
+				if type(done) == "boolean" and cached ~= done then
+					RememberStatus(questID, done)
+					changed = true
+				end
+			end
+		end
+	end
+	if changed and Auctionworthy.RefreshBagTags then
+		Auctionworthy:RefreshBagTags()
+	end
+end
+
+local function LineText(tooltip, i)
+	local name = tooltip.GetName and tooltip:GetName()
+	if not name then
+		return
+	end
+	local fs = _G[name .. "TextLeft" .. i]
+	local text = fs and fs.GetText and fs:GetText()
+	if type(text) == "string" and not Secret(text) then
+		return strlower(text)
+	end
+end
+
+local function IsStatusLine(lower)
+	return lower == "writ: completed" or lower == "writ: available"
+		or lower == "completed" or lower == "available"
+end
+
+local function HasStatusLine(tooltip)
+	if not tooltip or (tooltip.IsForbidden and tooltip:IsForbidden()) then
+		return true
+	end
+	local n = tooltip.NumLines and tooltip:NumLines() or 0
+	for i = 1, n do
+		if IsStatusLine(LineText(tooltip, i)) then
+			return true
+		end
+	end
+end
 
 local function HasOrderLine(tooltip)
 	if not tooltip or (tooltip.IsForbidden and tooltip:IsForbidden()) then
@@ -31,13 +192,9 @@ local function HasOrderLine(tooltip)
 	end
 	local n = tooltip.NumLines and tooltip:NumLines() or 0
 	for i = 1, n do
-		local fs = _G[name .. "TextLeft" .. i]
-		local text = fs and fs.GetText and fs:GetText()
-		if type(text) == "string" and not Secret(text) then
-			local lower = strlower(text)
-			if lower:find("^writ:") or lower:find("^writ need:") or lower:find("^crate:") or lower:find("^crate cashback:") then
-				return true
-			end
+		local lower = LineText(tooltip, i)
+		if lower and not IsStatusLine(lower) and (lower:find("^writ:") or lower:find("^writ need:") or lower:find("^crate:") or lower:find("^crate cashback:")) then
+			return true
 		end
 	end
 end
@@ -177,11 +334,20 @@ function Auctionworthy:WritQueryLines(link, qty)
 	return line, extra
 end
 
-function Auctionworthy:UpdateWritTooltip(tooltip, data)
-	if Auctionworthy.SkipTooltip and Auctionworthy:SkipTooltip() then
+local function AddWritStatus(tooltip, itemID)
+	if HasStatusLine(tooltip) then
 		return
 	end
-	if not Auctionworthy.WaylaidInfo or not Auctionworthy:WaylaidInfo() then
+	local done = Auctionworthy:WritTurnedIn(itemID, true)
+	if done == true then
+		Auctionworthy:TipLine(tooltip, "Writ: Completed", 1, 0.5, 0)
+	elseif done == false then
+		Auctionworthy:TipLine(tooltip, "Writ: Available", 0, 1, 0)
+	end
+end
+
+function Auctionworthy:UpdateWritTooltip(tooltip, data)
+	if Auctionworthy.SkipTooltip and Auctionworthy:SkipTooltip() then
 		return
 	end
 	if not tooltip or (tooltip.IsForbidden and tooltip:IsForbidden()) then
@@ -190,16 +356,22 @@ function Auctionworthy:UpdateWritTooltip(tooltip, data)
 	if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then
 		return
 	end
-	if HasOrderLine(tooltip) then
-		return
-	end
 	local itemID = TooltipItemID(tooltip, data)
 	if not itemID then
 		return
 	end
 	local row = WRITS[itemID]
 	if row then
-		AddWritCost(tooltip, row)
+		AddWritStatus(tooltip, itemID)
+		if Auctionworthy.WaylaidInfo and Auctionworthy:WaylaidInfo() and not HasOrderLine(tooltip) then
+			AddWritCost(tooltip, row)
+		end
+		return
+	end
+	if not Auctionworthy.WaylaidInfo or not Auctionworthy:WaylaidInfo() then
+		return
+	end
+	if HasOrderLine(tooltip) then
 		return
 	end
 	local crate = CRATE_META[itemID]

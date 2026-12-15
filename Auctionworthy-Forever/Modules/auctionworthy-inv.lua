@@ -160,10 +160,58 @@ local RED = { 1, 0.15, 0.15 }
 local ORANGE = { 1, 0.5, 0 }
 local seen = {}
 
+local function HideUnderline(owner)
+	if not owner then
+		return
+	end
+	local line = owner.AuctionworthyBagAVLine
+	if line then
+		line:Hide()
+	end
+end
+
+local function SetWritUnderline(owner, tag, shown, r, g, b)
+	if not shown then
+		HideUnderline(owner)
+		return
+	end
+	if not tag then
+		return
+	end
+	local parent = owner.AuctionworthyBagAVHolder or (tag.GetParent and tag:GetParent()) or owner
+	local line = owner.AuctionworthyBagAVLine
+	if not line and parent and parent.CreateTexture then
+		line = parent:CreateTexture(nil, "OVERLAY")
+		line:SetDrawLayer("OVERLAY", 7)
+		owner.AuctionworthyBagAVLine = line
+	end
+	if not line then
+		return
+	end
+	local width = 8
+	if tag.GetStringWidth then
+		local ok, w = pcall(tag.GetStringWidth, tag)
+		if ok and type(w) == "number" and w > 2 then
+			width = w
+		end
+	end
+	line:ClearAllPoints()
+	line:SetColorTexture(r or 1, g or 1, b or 1, 1)
+	line:SetHeight(1)
+	line:SetWidth(width)
+	line:SetPoint("TOPLEFT", tag, "BOTTOMLEFT", 0, 1)
+	line:Show()
+end
+
+local function WritOpenCached(link)
+	return Auctionworthy.WritStillOpen and Auctionworthy:WritStillOpen(link) and true or false
+end
+
 local function HideTag(button)
 	if not button then
 		return
 	end
+	HideUnderline(button)
 	if button.AuctionworthyBagAV then
 		button.AuctionworthyBagAV:Hide()
 		button.AuctionworthyBagAV:SetText("")
@@ -427,6 +475,7 @@ local function Paint(button)
 		tag:SetText("A")
 		tag:SetTextColor(GREEN[1], GREEN[2], GREEN[3], 1)
 		tag:Show()
+		SetWritUnderline(button, tag, WritOpenCached(link), GREEN[1], GREEN[2], GREEN[3])
 	elseif letter == "V" then
 		local tag = EnsureTag(button)
 		if not tag then
@@ -436,6 +485,7 @@ local function Paint(button)
 		tag:SetText("V")
 		tag:SetTextColor(RED[1], RED[2], RED[3], 1)
 		tag:Show()
+		SetWritUnderline(button, tag, WritOpenCached(link), RED[1], RED[2], RED[3])
 	elseif letter == "X" then
 		local tag = EnsureTag(button)
 		if not tag then
@@ -445,6 +495,7 @@ local function Paint(button)
 		tag:SetText("X")
 		tag:SetTextColor(ORANGE[1], ORANGE[2], ORANGE[3], 1)
 		tag:Show()
+		HideUnderline(button)
 	else
 		HideTag(button)
 	end
@@ -675,18 +726,22 @@ local function HookBaganator()
 		if letter == "A" then
 			text:SetText("A")
 			text:SetTextColor(GREEN[1], GREEN[2], GREEN[3], 1)
+			SetWritUnderline(text, text, WritOpenCached(details.itemLink), GREEN[1], GREEN[2], GREEN[3])
 			return true
 		end
 		if letter == "V" then
 			text:SetText("V")
 			text:SetTextColor(RED[1], RED[2], RED[3], 1)
+			SetWritUnderline(text, text, WritOpenCached(details.itemLink), RED[1], RED[2], RED[3])
 			return true
 		end
 		if letter == "X" then
 			text:SetText("X")
 			text:SetTextColor(ORANGE[1], ORANGE[2], ORANGE[3], 1)
+			HideUnderline(text)
 			return true
 		end
+		HideUnderline(text)
 		return false
 	end
 	local ok = pcall(api.RegisterCornerWidget, "Auctionworthy A/V", "auctionworthy_av", onUpdate, onInit, { corner = "top_left", priority = 1 })
