@@ -1,5 +1,5 @@
--- Incoming whispers. Remembers who posted item links. Query plus one item link
--- whispers the cheapest fill or AH / vendor.
+-- Incoming whispers. Remembers who posted item links. Query plus one item or profession-recipe link
+-- whispers the cheapest fill, AH / vendor, or recipe material + AH profit.
 
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("CHAT_MSG_WHISPER")

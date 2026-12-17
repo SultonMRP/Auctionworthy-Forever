@@ -3208,7 +3208,7 @@ local function QuestionQty(text)
 	return n
 end
 
--- Query plus one item link. A number after the link is the stack size (x10, *10, or 10).
+-- Query plus one item or profession-recipe link. A number after the link is the stack size (x10, *10, or 10).
 local function ParseQuestionLink(message)
 	if not PublicString(message) then
 		return
@@ -3225,11 +3225,13 @@ local function ParseQuestionLink(message)
 	if not PublicString(rest) then
 		return
 	end
-	local _, count = rest:gsub("|Hitem:", "")
-	if count == 0 then
-		_, count = rest:gsub("item:%d+", "")
+	local _, items = rest:gsub("|Hitem:", "")
+	if items == 0 then
+		_, items = rest:gsub("item:%d+", "")
 	end
-	if count ~= 1 then
+	local _, enchants = rest:gsub("|Henchant:", "")
+	local _, spells = rest:gsub("|Hspell:", "")
+	if items + enchants + spells ~= 1 then
 		return
 	end
 	local plain = rest:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^|]*", ""):gsub("|r", "")
@@ -3238,16 +3240,28 @@ local function ParseQuestionLink(message)
 	if not qty then
 		return
 	end
-	local link = rest:match("(|cn[^|]*|Hitem:[^|]-|h%[.-%]|h|r)")
-		or rest:match("(|c%x%x%x%x%x%x%x%x|Hitem:[^|]-|h%[.-%]|h|r)")
-		or rest:match("(|Hitem:[^|]-|h%[.-%]|h)")
-	if PublicString(link) then
-		return Auctionworthy:ResolveItemLink(link), qty
+	if items == 1 then
+		local link = rest:match("(|cn[^|]*|Hitem:[^|]-|h%[.-%]|h|r)")
+			or rest:match("(|c%x%x%x%x%x%x%x%x|Hitem:[^|]-|h%[.-%]|h|r)")
+			or rest:match("(|Hitem:[^|]-|h%[.-%]|h)")
+		if PublicString(link) then
+			return Auctionworthy:ResolveItemLink(link), qty
+		end
+		local itemID = tonumber(rest:match("item:(%d+)"))
+		if itemID and itemID > 0 then
+			return Auctionworthy:ResolveItemLink("item:" .. itemID), qty
+		end
+		return
 	end
-	local itemID = tonumber(rest:match("item:(%d+)"))
-	if itemID and itemID > 0 then
-		return Auctionworthy:ResolveItemLink("item:" .. itemID), qty
+	local spellID = tonumber(rest:match("|Henchant:(%d+)") or rest:match("|Hspell:(%d+)"))
+	local title = rest:match("|h%[(.-)%]|h")
+	if not spellID or spellID < 1 then
+		return
 	end
+	if not Auctionworthy.IsProfessionRecipeTitle or not Auctionworthy:IsProfessionRecipeTitle(title) then
+		return
+	end
+	return nil, qty, spellID
 end
 
 local function CheapestFillLine(bundles, qty)
@@ -4464,6 +4478,24 @@ function Auctionworthy:ItemLink(itemID)
 	return ItemLinkFromID(itemID)
 end
 
+function Auctionworthy:ItemBindBlocksAuction(link)
+	if type(link) ~= "string" or Secret(link) or link == "" then
+		return false
+	end
+	local name, _, _, _, _, _, _, _, _, _, _, classID, _, bindType = ItemInfo(link)
+	if Secret(name) or Secret(bindType) or Secret(classID) then
+		return true
+	end
+	if type(name) ~= "string" or name == "" then
+		return false
+	end
+	classID = tonumber(classID)
+	if classID == 7 then
+		return false
+	end
+	return BindBlocksAuction(bindType)
+end
+
 function Auctionworthy:CachedBundles(link)
 	return CachedCrateBundles(link)
 end
@@ -4535,11 +4567,11 @@ function Auctionworthy:HandleQuestion(message, sender)
 	if Auctionworthy:IsLocalPlayer(sender) and not options.selfCheck then
 		return
 	end
-	local link, qty = ParseQuestionLink(message)
-	if not link then
+	local link, qty, spellID = ParseQuestionLink(message)
+	if not link and not spellID then
 		return
 	end
-	local key = strlower(sender) .. ":" .. tostring(ItemIDFromLink(link) or link) .. ":" .. tostring(qty or 1)
+	local key = strlower(sender) .. ":" .. tostring(spellID or ItemIDFromLink(link) or link) .. ":" .. tostring(qty or 1)
 	local now = GetTime and GetTime() or 0
 	local last = recentQuestions[key]
 	if last and (now - last) < 2 then
@@ -4549,6 +4581,18 @@ function Auctionworthy:HandleQuestion(message, sender)
 	local toPrint = Auctionworthy:IsLocalPlayer(sender) and options.selfCheck and true or false
 	if worthyScan.inProgress or Auctionworthy:ScanActive() then
 		ReplyQueryLine("Sorry, currently doing a auction house scan", sender, toPrint)
+		return
+	end
+	if spellID then
+		if SkipClicks() then
+			return
+		end
+		if not Auctionworthy.RecipeQueryLines then
+			return
+		end
+		local matLine, profitLine = Auctionworthy:RecipeQueryLines(spellID, qty)
+		Auctionworthy:ReplyPriceLine(matLine, sender, toPrint)
+		Auctionworthy:ReplyPriceLine(profitLine, sender, toPrint)
 		return
 	end
 	if IsCrateLink(link) then
@@ -4608,6 +4652,7 @@ SlashCmdList["AUCTIONWORTHY"] = function(msg)
 		print("  In guild, whisper, party, or raid, ?[item] whispers that player the AH or vendor price. Self check prints your own query to chat.")
 		print("  Worthy Scan saves each crate's fill list, so ?[crate] can answer from that cache.")
 		print("  ?[writ] replies with the requested goods cost (vendor/AH unit), same query as crates.")
+		print("  ?[Alchemy: recipe] from a profession listing replies with material cost, then AH profit of the crafted item.")
 		return
 	end
 	if Auctionworthy.OpenOptions then

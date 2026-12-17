@@ -270,6 +270,97 @@ function Auctionworthy:PhraseRecipeTooltip(tooltip, reagents, resultLink)
 	end
 end
 
+function Auctionworthy:RecipeQueryLines(spellID, qty)
+	spellID = tonumber(spellID)
+	qty = tonumber(qty) or 1
+	if not spellID or spellID < 1 then
+		return
+	end
+	if qty < 1 then
+		qty = 1
+	end
+	if qty > 1000 then
+		qty = 1000
+	end
+	local reagents = Auctionworthy.AtlasReagents and Auctionworthy:AtlasReagents(spellID)
+	if type(reagents) ~= "table" or #reagents == 0 then
+		return "Material: No recipe data", "AH it: No Auction Data"
+	end
+	local ah, vendor, ahCount, vendorCount = 0, 0, 0, 0
+	local ahMissing
+	for i = 1, #reagents do
+		local row = reagents[i]
+		local id = tonumber(row.id)
+		local n = (tonumber(row.qty) or 1) * qty
+		if n < 1 then
+			n = 1
+		end
+		if id and id > 0 then
+			local vendorUnit = VendorUnit(id)
+			if vendorUnit then
+				vendor = vendor + vendorUnit * n
+				vendorCount = vendorCount + 1
+			else
+				ahCount = ahCount + 1
+				local auctionUnit = AuctionUnit(id)
+				if auctionUnit then
+					ah = ah + auctionUnit * n
+				else
+					ahMissing = true
+				end
+			end
+		else
+			ahCount = ahCount + 1
+			ahMissing = true
+		end
+	end
+	local parts = {}
+	local money = Auctionworthy.FormatChatMoney
+	if ahCount > 0 then
+		if ahMissing or not money then
+			parts[#parts + 1] = "Material (AH): No Auction Data"
+		else
+			parts[#parts + 1] = "Material (AH): " .. money(Auctionworthy, ah)
+		end
+	end
+	if vendorCount > 0 and money then
+		parts[#parts + 1] = "Material (Vendor): " .. money(Auctionworthy, vendor)
+	end
+	local matLine = table.concat(parts, " · ")
+	if matLine == "" then
+		matLine = "Material: No Auction Data"
+	end
+	local atlas = Auctionworthy.AtlasRecipe and Auctionworthy:AtlasRecipe(spellID)
+	local resultID = type(atlas) == "table" and tonumber(atlas[1])
+	if not resultID or resultID < 1 then
+		return matLine
+	end
+	local resultLink = Auctionworthy.ItemLink and Auctionworthy:ItemLink(resultID)
+	if Auctionworthy.ItemBindBlocksAuction and Auctionworthy:ItemBindBlocksAuction(resultLink) then
+		return matLine
+	end
+	local profitLine
+	if Auctionworthy.ItemSellLine and type(resultLink) == "string" then
+		local line, waiting = Auctionworthy:ItemSellLine(resultLink, qty)
+		if not waiting and type(line) == "string" and line ~= "" then
+			if line:find("Can not be posted", 1, true) then
+				return matLine
+			end
+			profitLine = line
+		end
+	end
+	if not profitLine then
+		local post = resultID and resultID > 0 and Auctionworthy.PostingPriceByItemID and Auctionworthy:PostingPriceByItemID(resultID)
+		post = tonumber(post)
+		if post and post > 0 and money then
+			profitLine = "AH it: " .. money(Auctionworthy, post * qty)
+		else
+			profitLine = "AH it: No Auction Data"
+		end
+	end
+	return matLine, profitLine
+end
+
 local lastShift
 local refreshing
 local watch = CreateFrame("Frame")
