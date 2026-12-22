@@ -2172,6 +2172,25 @@ function Auctionworthy:AtlasRecipe(spellID)
 	return row
 end
 
+function Auctionworthy:AtlasMiningBarID(oreID)
+	oreID = tonumber(oreID)
+	if not oreID or oreID < 1 then
+		return
+	end
+	local recipes = AuctionworthyAtlasRecipes
+	if type(recipes) ~= "table" then
+		return
+	end
+	for _, row in pairs(recipes) do
+		if type(row) == "table" and tonumber(row[2]) == 7 and tonumber(row[3]) == oreID then
+			local bar = tonumber(row[1])
+			if bar and bar > 0 then
+				return bar
+			end
+		end
+	end
+end
+
 function Auctionworthy:AtlasReagents(spellID)
 	local row = Auctionworthy:AtlasRecipe(spellID)
 	if not row then

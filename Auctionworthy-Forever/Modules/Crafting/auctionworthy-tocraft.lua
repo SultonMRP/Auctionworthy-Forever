@@ -1,6 +1,6 @@
 -- Chat recipe tooltips: reagent parse -> recipephraser.
 
-local Secret = AuctionworthyStringCheck.Locals()
+local Secret, PublicString, PublicNumber = AuctionworthyStringCheck.Locals()
 
 local PROFESSION_TITLES = {
 	["alchemy:"] = true,
@@ -36,6 +36,56 @@ function Auctionworthy:IsProfessionWindowTitle(plain)
 		return
 	end
 	return PROFESSION_TITLES[t .. ":"] and true or false
+end
+
+local STRATA_RANK = {
+	BACKGROUND = 1,
+	LOW = 2,
+	MEDIUM = 3,
+	HIGH = 4,
+	DIALOG = 5,
+	FULLSCREEN = 6,
+	FULLSCREEN_DIALOG = 7,
+	TOOLTIP = 8,
+}
+
+local STRATA_ABOVE = {
+	"LOW",
+	"MEDIUM",
+	"HIGH",
+	"DIALOG",
+	"FULLSCREEN",
+	"FULLSCREEN_DIALOG",
+	"FULLSCREEN_DIALOG",
+	"FULLSCREEN_DIALOG",
+}
+
+function Auctionworthy:RaiseOverProfession(frame)
+	if type(frame) ~= "table" or not frame.SetFrameStrata then
+		return
+	end
+	local pf = _G.ProfessionsFrame
+	local strata = "MEDIUM"
+	local level = 1
+	if type(pf) == "table" then
+		if type(pf.GetFrameStrata) == "function" then
+			local ok, value = pcall(pf.GetFrameStrata, pf)
+			value = ok and PublicString(value)
+			if value then
+				strata = value
+			end
+		end
+		if type(pf.GetFrameLevel) == "function" then
+			local ok, value = pcall(pf.GetFrameLevel, pf)
+			value = ok and PublicNumber(value)
+			if value then
+				level = value
+			end
+		end
+	end
+	local rank = STRATA_RANK[strupper(strata)] or 3
+	pcall(frame.SetFrameStrata, frame, STRATA_ABOVE[rank] or "DIALOG")
+	pcall(frame.SetFrameLevel, frame, level + 50)
 end
 
 local function Strip(text)
@@ -206,6 +256,57 @@ local function ItemIDFromLink(link)
 	local id = tonumber(link:match("item:(%d+)"))
 	if id and id > 0 then
 		return id
+	end
+end
+
+local function PositiveItemID(id)
+	id = tonumber(id)
+	if id and id > 0 then
+		return id
+	end
+end
+
+function Auctionworthy:RecipeResultItemID(recipeID)
+	recipeID = tonumber(recipeID)
+	if not recipeID or recipeID < 1 then
+		return
+	end
+	local api = C_TradeSkillUI
+	if type(api) == "table" then
+		if type(api.GetRecipeInfo) == "function" then
+			local ok, info = pcall(api.GetRecipeInfo, recipeID)
+			if ok and type(info) == "table" then
+				local id = PositiveItemID(info.itemID) or PositiveItemID(info.craftedItemID)
+					or PositiveItemID(info.resultItemID) or PositiveItemID(info.outputItemID)
+					or ItemIDFromLink(info.hyperlink)
+				if id then
+					return id
+				end
+			end
+		end
+		if type(api.GetRecipeSchematic) == "function" then
+			local ok, schematic = pcall(api.GetRecipeSchematic, recipeID, false)
+			if ok and type(schematic) == "table" then
+				local id = PositiveItemID(schematic.outputItemID) or PositiveItemID(schematic.itemID)
+					or ItemIDFromLink(schematic.outputItemLink) or ItemIDFromLink(schematic.hyperlink)
+				if id then
+					return id
+				end
+			end
+		end
+		if type(api.GetRecipeItemLink) == "function" then
+			local ok, link = pcall(api.GetRecipeItemLink, recipeID)
+			if ok then
+				local id = ItemIDFromLink(link)
+				if id then
+					return id
+				end
+			end
+		end
+	end
+	if Auctionworthy.AtlasRecipe then
+		local row = Auctionworthy:AtlasRecipe(recipeID)
+		return PositiveItemID(type(row) == "table" and row[1])
 	end
 end
 

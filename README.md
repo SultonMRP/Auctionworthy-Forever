@@ -14,6 +14,8 @@ Recipes show Result for the crafted item. Hold Shift for Material (AH) and Mater
 
 A **+** on a recipe chat popup, and on the profession window just above Create All, writes an Auctionator shopping list of that recipe’s reagents. Vendor mats are skipped. The auction house can stay closed. The craft-window + only shows when the window title is a real profession (Blacksmithing, First Aid, and the rest), not the profession list or another addon.
 
+On a real profession tab, recipes that fill a Craftsman’s writ get a green `*` after the name. **Writ:** above the **+** names the writ. Mining smelt lists **Crate:** ore, then **Crate:** ingot. Turn on **Waylaid/writ info**.
+
 ## Options
 
 Esc → Options → AddOns → Auctionworthy-Forever. Search finds ticks by name (type Brief for Brief Profit). General, Tooltips, and Gather List use the game’s own checkboxes, sliders, and dropdowns. Crate Query is on the main page; the box shows `?` until you change the prefix.

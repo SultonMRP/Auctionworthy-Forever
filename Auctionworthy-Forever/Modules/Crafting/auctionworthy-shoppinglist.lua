@@ -242,11 +242,15 @@ boot:RegisterEvent("PLAYER_LOGIN")
 boot:SetScript("OnEvent", WatchRef)
 WatchRef()
 
+local host
 local craftButton
-local craftWatched
-local craftPageHooked
+local useLabel
 local craftListHooked
 local craftFormHooked
+local paintedTitle
+local paintedRecipe
+local tabDirty
+local useTick = 0
 
 local function Call(obj, method, ...)
 	if type(obj) ~= "table" or type(obj[method]) ~= "function" then
@@ -270,6 +274,45 @@ local function ApiCall(fn, ...)
 	return a, b, c
 end
 
+local function ItemIDFromLink(link)
+	link = PublicString(link)
+	if not link then
+		return
+	end
+	local id = tonumber(link:match("item:(%d+)"))
+	if id and id > 0 then
+		return id
+	end
+end
+
+local function ItemIDFromButton(btn)
+	if type(btn) ~= "table" then
+		return
+	end
+	local id = PublicNumber(Call(btn, "GetItemID"))
+		or PublicNumber(btn.itemID)
+		or PublicNumber(btn.item)
+	if id and id > 0 then
+		return id
+	end
+	local item = btn.item
+	if type(item) == "table" then
+		id = PublicNumber(item.itemID) or PublicNumber(Call(item, "GetItemID"))
+		if id and id > 0 then
+			return id
+		end
+		id = ItemIDFromLink(PublicString(item.itemLink) or PublicString(Call(item, "GetItemLink")))
+		if id then
+			return id
+		end
+	end
+	return ItemIDFromLink(
+		PublicString(btn.itemLink)
+			or PublicString(Call(btn, "GetItemLink"))
+			or PublicString(Call(btn, "GetItem"))
+	)
+end
+
 local function Children(frame)
 	if type(frame) ~= "table" or type(frame.GetChildren) ~= "function" then
 		return {}
@@ -281,14 +324,6 @@ local function Children(frame)
 		return kids
 	end
 	return {}
-end
-
-local function Locked()
-	if not InCombatLockdown then
-		return false
-	end
-	local ok, locked = pcall(InCombatLockdown)
-	return ok and locked and true or false
 end
 
 local function FrameName(frame)
@@ -416,62 +451,76 @@ local function RecipeFromCraft()
 		return
 	end
 	local form = page.SchematicForm
-	local recipeID, recipeName
-	if type(form) == "table" and form.GetRecipeInfo then
-		local info = Call(form, "GetRecipeInfo")
+	local recipeID, recipeName, resultID
+	if type(form) == "table" then
+		local info = form.currentRecipeInfo
+		if type(info) ~= "table" and form.GetRecipeInfo then
+			info = Call(form, "GetRecipeInfo")
+		end
 		if type(info) == "table" then
 			recipeID = PublicNumber(info.recipeID) or PublicNumber(info.spellID)
 			recipeName = PublicString(info.name)
+			resultID = PublicNumber(info.itemID) or PublicNumber(info.craftedItemID) or PublicNumber(info.outputItemID)
 		end
 	end
 	local api = C_TradeSkillUI
 	if not recipeID and type(api) == "table" then
 		recipeID = PublicNumber(ApiCall(api.GetSelectedRecipeID))
 	end
-	if not recipeName and recipeID and type(api) == "table" then
+	if recipeID and type(api) == "table" then
 		local info = ApiCall(api.GetRecipeInfo, recipeID)
 		if type(info) == "table" then
-			recipeName = PublicString(info.name)
-			if not recipeID then
-				recipeID = PublicNumber(info.recipeID)
-			end
+			recipeName = recipeName or PublicString(info.name)
+			resultID = resultID or PublicNumber(info.itemID) or PublicNumber(info.craftedItemID) or PublicNumber(info.outputItemID)
 		end
 	end
 	local reagents
 	if recipeID and type(api) == "table" then
 		local schematic = ApiCall(api.GetRecipeSchematic, recipeID, false)
-		local slots = type(schematic) == "table" and schematic.reagentSlotSchematics
-		if type(slots) == "table" then
-			reagents = {}
-			for i = 1, #slots do
-				local slot = slots[i]
-				if type(slot) == "table" and (slot.reagentType == nil or slot.reagentType == 1) then
-					local first = type(slot.reagents) == "table" and slot.reagents[1]
-					local itemID = type(first) == "table" and PublicNumber(first.itemID)
-					local qty = PublicNumber(slot.quantityRequired) or 1
-					if itemID and itemID > 0 and qty > 0 then
-						reagents[#reagents + 1] = {
-							id = itemID,
-							qty = qty,
-							name = ItemNameByID(itemID),
-						}
+		if type(schematic) == "table" then
+			resultID = resultID or PublicNumber(schematic.outputItemID) or PublicNumber(schematic.itemID)
+			local slots = schematic.reagentSlotSchematics
+			if type(slots) == "table" then
+				reagents = {}
+				for i = 1, #slots do
+					local slot = slots[i]
+					if type(slot) == "table" and (slot.reagentType == nil or slot.reagentType == 1) then
+						local first = type(slot.reagents) == "table" and slot.reagents[1]
+						local itemID = type(first) == "table" and PublicNumber(first.itemID)
+						local qty = PublicNumber(slot.quantityRequired) or 1
+						if itemID and itemID > 0 and qty > 0 then
+							reagents[#reagents + 1] = {
+								id = itemID,
+								qty = qty,
+								name = ItemNameByID(itemID),
+							}
+						end
 					end
 				end
 			end
+		end
+	end
+	if type(form) == "table" then
+		resultID = resultID or ItemIDFromButton(form.OutputIcon)
+	end
+	if not resultID and recipeID and type(api) == "table" then
+		local output = ApiCall(api.GetRecipeOutputItemData, recipeID)
+		if type(output) == "table" then
+			resultID = PublicNumber(output.itemID) or ItemIDFromLink(output.hyperlink)
 		end
 	end
 	if (not reagents or #reagents == 0) and recipeID and Auctionworthy.AtlasReagents then
 		reagents = Auctionworthy:AtlasReagents(recipeID)
 	end
 	if type(reagents) ~= "table" or #reagents == 0 then
-		return recipeName, nil
+		return recipeName, nil, recipeID, recipeName, resultID
 	end
 	local title = recipeName
 	local prof = FrameTitle(ProfessionFrame())
 	if PublicString(prof) and PublicString(recipeName) then
 		title = prof .. ": " .. recipeName
 	end
-	return title, reagents
+	return title, reagents, recipeID, recipeName, resultID
 end
 
 local function OnCraftPlusClick()
@@ -483,11 +532,46 @@ local function OnCraftPlusClick()
 	SendList(title, reagents)
 end
 
-local function SetCraftShown(shown)
-	if not craftButton then
+local function MakeHost()
+	if host then
+		return host
+	end
+	host = CreateFrame("Frame", "AuctionworthyCraftUseHost", UIParent)
+	host:SetSize(24, 24)
+	host:EnableMouse(false)
+	if host.SetClipsChildren then
+		host:SetClipsChildren(false)
+	end
+	host:SetFrameStrata("DIALOG")
+	host:Hide()
+	return host
+end
+
+local function RaiseHost()
+	if not host then
 		return
 	end
-	if Locked() then
+	if Auctionworthy.RaiseOverProfession then
+		Auctionworthy:RaiseOverProfession(host)
+	end
+end
+
+local function SyncHost()
+	if not host then
+		return
+	end
+	local plusOn = craftButton and craftButton.IsShown and craftButton:IsShown()
+	local textOn = useLabel and useLabel.IsShown and useLabel:IsShown()
+	if plusOn or textOn then
+		RaiseHost()
+		host:Show()
+	else
+		host:Hide()
+	end
+end
+
+local function SetCraftShown(shown)
+	if not craftButton then
 		return
 	end
 	if shown then
@@ -495,18 +579,187 @@ local function SetCraftShown(shown)
 	else
 		craftButton:Hide()
 	end
+	SyncHost()
+end
+
+local function SetUseShown(shown)
+	if not useLabel then
+		return
+	end
+	if shown then
+		useLabel:Show()
+	else
+		useLabel:SetText("")
+		useLabel:Hide()
+	end
+	SyncHost()
+end
+
+local function RememberUse(title, recipeID)
+	paintedTitle = title
+	paintedRecipe = recipeID
+	tabDirty = false
+end
+
+local function UseIsStale(title, recipeID)
+	if tabDirty and (not recipeID or recipeID == paintedRecipe) then
+		return true
+	end
+	if not paintedTitle or not title or title == paintedTitle then
+		return false
+	end
+	return not recipeID or recipeID == paintedRecipe
+end
+
+local function SelectedRecipeID(page)
+	if type(page) == "table" then
+		local form = page.SchematicForm
+		local info = type(form) == "table" and form.currentRecipeInfo
+		if type(info) ~= "table" and type(form) == "table" and form.GetRecipeInfo then
+			info = Call(form, "GetRecipeInfo")
+		end
+		if type(info) == "table" then
+			local id = PublicNumber(info.recipeID) or PublicNumber(info.spellID)
+			if id then
+				return id
+			end
+		end
+	end
+	local api = C_TradeSkillUI
+	if type(api) == "table" then
+		return PublicNumber(ApiCall(api.GetSelectedRecipeID))
+	end
+end
+
+local function CrateLineRank(name)
+	local lower = strlower(name)
+	if lower:find("ore", 1, true) then
+		return 1
+	end
+	if lower:find("ingot", 1, true) then
+		return 2
+	end
+	return 3
+end
+
+local function UniqueCrateNames(itemIDs)
+	if not Auctionworthy.CrateNamesForItem or type(itemIDs) ~= "table" then
+		return
+	end
+	local names = {}
+	local seen = {}
+	for i = 1, #itemIDs do
+		local list = Auctionworthy:CrateNamesForItem(itemIDs[i])
+		if type(list) == "table" then
+			for j = 1, #list do
+				local name = list[j]
+				if PublicString(name) and not seen[name] then
+					seen[name] = true
+					names[#names + 1] = name
+				end
+			end
+		end
+	end
+	if #names == 0 then
+		return
+	end
+	table.sort(names, function(a, b)
+		local ra, rb = CrateLineRank(a), CrateLineRank(b)
+		if ra ~= rb then
+			return ra < rb
+		end
+		return a < b
+	end)
+	return names
+end
+
+local function IsMiningWindow()
+	local title = FrameTitle(ProfessionFrame())
+	return PublicString(title) and strlower(title) == "mining"
+end
+
+local function MiningBarItemID(recipeName, reagents)
+	if PublicString(recipeName) and Auctionworthy.MaterialItemID then
+		local id = Auctionworthy:MaterialItemID(recipeName)
+		if id then
+			return id
+		end
+		local metal = recipeName:match("^[Ss]melt%s+(.+)$")
+		if metal then
+			id = Auctionworthy:MaterialItemID(metal .. " Bar")
+			if id then
+				return id
+			end
+		end
+	end
+	local oreID = type(reagents) == "table" and reagents[1] and tonumber(reagents[1].id)
+	if oreID and Auctionworthy.AtlasMiningBarID then
+		return Auctionworthy:AtlasMiningBarID(oreID)
+	end
+end
+
+local function UseLines(recipeID, recipeName, reagents, resultID)
+	if not Auctionworthy.WaylaidInfo or not Auctionworthy:WaylaidInfo() then
+		return
+	end
+	local mining = IsMiningWindow()
+	if mining and (not reagents or #reagents == 0) and recipeID and Auctionworthy.AtlasReagents then
+		reagents = Auctionworthy:AtlasReagents(recipeID)
+	end
+	local itemID = PublicNumber(resultID)
+		or (recipeID and Auctionworthy.RecipeResultItemID and Auctionworthy:RecipeResultItemID(recipeID))
+	if not itemID and PublicString(recipeName) and Auctionworthy.MaterialItemID then
+		itemID = Auctionworthy:MaterialItemID(recipeName)
+	end
+	if not itemID and mining then
+		itemID = MiningBarItemID(recipeName, reagents)
+	end
+	local lines = {}
+	local writs = (itemID and Auctionworthy.WritNamesForItem and Auctionworthy:WritNamesForItem(itemID))
+		or (Auctionworthy.WritNamesForRecipeName and Auctionworthy:WritNamesForRecipeName(recipeName))
+	if type(writs) == "table" then
+		for i = 1, #writs do
+			lines[#lines + 1] = "Writ: " .. writs[i]
+		end
+	end
+	local crateIDs = {}
+	if itemID then
+		crateIDs[#crateIDs + 1] = itemID
+	end
+	if mining then
+		local barID = MiningBarItemID(recipeName, reagents)
+		if barID then
+			crateIDs[#crateIDs + 1] = barID
+		end
+		if type(reagents) == "table" then
+			for i = 1, #reagents do
+				local id = reagents[i] and tonumber(reagents[i].id)
+				if id and id > 0 then
+					crateIDs[#crateIDs + 1] = id
+				end
+			end
+		end
+	end
+	local crates = UniqueCrateNames(crateIDs)
+	if type(crates) == "table" then
+		for i = 1, #crates do
+			lines[#lines + 1] = "Crate: " .. crates[i]
+		end
+	end
+	if #lines == 0 then
+		return
+	end
+	return table.concat(lines, "\n")
 end
 
 local function MakeCraftPlus()
 	if craftButton then
 		return
 	end
-	local page = CraftPage()
-	if not page then
-		return
-	end
-	local btn = CreateFrame("Button", "AuctionworthyCraftShopButton", page)
+	MakeHost()
+	local btn = CreateFrame("Button", "AuctionworthyCraftShopButton", host)
 	btn:SetSize(24, 24)
+	btn:SetPoint("CENTER")
 	btn:SetNormalTexture("Interface\\Buttons\\UI-PlusButton-Up")
 	btn:SetPushedTexture("Interface\\Buttons\\UI-PlusButton-Down")
 	btn:SetHighlightTexture("Interface\\Buttons\\UI-PlusButton-Hilight")
@@ -524,30 +777,125 @@ local function MakeCraftPlus()
 	craftButton = btn
 end
 
+local function MakeUseLabel()
+	if useLabel then
+		return
+	end
+	MakeHost()
+	local fs = host:CreateFontString("AuctionworthyCraftUseLabel", "OVERLAY", "GameFontHighlightSmall")
+	fs:SetJustifyH("LEFT")
+	fs:SetJustifyV("BOTTOM")
+	fs:SetWordWrap(false)
+	if fs.SetMaxLines then
+		fs:SetMaxLines(8)
+	end
+	fs:SetTextColor(1, 0.82, 0)
+	fs:Hide()
+	useLabel = fs
+end
+
+local function LineWidth(fs, line)
+	if type(fs) ~= "table" or not PublicString(line) then
+		return 0
+	end
+	fs:SetWordWrap(false)
+	if fs.SetMaxLines then
+		fs:SetMaxLines(1)
+	end
+	fs:SetWidth(512)
+	fs:SetText(line)
+	if fs.GetUnboundedStringWidth then
+		local w = fs:GetUnboundedStringWidth()
+		if type(w) == "number" and w > 0 then
+			return w
+		end
+	end
+	local w = fs.GetStringWidth and fs:GetStringWidth()
+	if type(w) == "number" and w > 0 then
+		return w
+	end
+	return 0
+end
+
+local function PlaceUseLabel(page, createAll, recipeID, recipeName, reagents, resultID)
+	MakeUseLabel()
+	if not useLabel then
+		return
+	end
+	recipeID = recipeID or SelectedRecipeID(page)
+	local title = FrameTitle(ProfessionFrame())
+	if UseIsStale(title, recipeID) then
+		SetUseShown(false)
+		return
+	end
+	local text = UseLines(recipeID, recipeName, reagents, resultID)
+	if not PublicString(text) then
+		SetUseShown(false)
+		RememberUse(title, recipeID)
+		return
+	end
+	useLabel:ClearAllPoints()
+	if craftButton and craftButton.IsShown and craftButton:IsShown() then
+		useLabel:SetPoint("BOTTOMLEFT", craftButton, "TOPLEFT", 0, 4)
+	elseif host then
+		useLabel:SetPoint("BOTTOMLEFT", host, "BOTTOMLEFT", 0, 0)
+	else
+		SetUseShown(false)
+		return
+	end
+	local lines = 0
+	local maxW = 0
+	for line in text:gmatch("[^\n]+") do
+		local w = LineWidth(useLabel, line)
+		if w > maxW then
+			maxW = w
+		end
+		lines = lines + 1
+	end
+	if lines < 1 then
+		lines = 1
+	end
+	useLabel:SetWordWrap(false)
+	useLabel:SetText(text)
+	if useLabel.SetMaxLines then
+		useLabel:SetMaxLines(lines)
+	end
+	if maxW > 0 then
+		useLabel:SetWidth(maxW + 8)
+	end
+	local fontHeight
+	if useLabel.GetFont then
+		local _, size = useLabel:GetFont()
+		fontHeight = tonumber(size)
+	end
+	local lineH = (useLabel.GetLineHeight and useLabel:GetLineHeight()) or ((fontHeight or 12) + 4)
+	useLabel:SetHeight(lineH * lines + 6)
+	RememberUse(title, recipeID)
+	SetUseShown(true)
+end
+
 local function PlaceCraftPlus()
-	if Locked() then
-		return
-	end
 	MakeCraftPlus()
-	if not craftButton then
-		return
-	end
 	local page = CraftPage()
 	local createAll = CreateAllButton(page)
 	if not page or not createAll then
 		SetCraftShown(false)
+		SetUseShown(false)
 		return
 	end
-	local _, reagents = RecipeFromCraft()
-	if type(reagents) ~= "table" or #reagents == 0 then
+	local _, reagents, recipeID, recipeName, resultID = RecipeFromCraft()
+	if type(reagents) == "table" and #reagents > 0 and craftButton then
+		host:ClearAllPoints()
+		host:SetPoint("BOTTOM", createAll, "TOP", -30, 15)
+		SetCraftShown(true)
+	else
+		if host then
+			host:ClearAllPoints()
+			host:SetPoint("BOTTOMLEFT", createAll, "TOPLEFT", 0, 43)
+		end
 		SetCraftShown(false)
-		return
 	end
-	craftButton:ClearAllPoints()
-	craftButton:SetPoint("BOTTOM", createAll, "TOP", -30, 15)
-	local level = Call(createAll, "GetFrameLevel") or Call(page, "GetFrameLevel") or 1
-	craftButton:SetFrameLevel(level + 5)
-	SetCraftShown(true)
+	PlaceUseLabel(page, createAll, recipeID, recipeName, reagents, resultID)
 end
 
 local function WatchCraft()
@@ -555,29 +903,7 @@ local function WatchCraft()
 	if type(f) ~= "table" then
 		return
 	end
-	if not craftWatched then
-		craftWatched = true
-		if f.HookScript then
-			f:HookScript("OnShow", function()
-				MakeCraftPlus()
-				PlaceCraftPlus()
-			end)
-			f:HookScript("OnHide", function()
-				SetCraftShown(false)
-			end)
-		end
-	end
 	local page = f.CraftingPage
-	if type(page) == "table" and page.HookScript and not craftPageHooked then
-		craftPageHooked = true
-		page:HookScript("OnShow", function()
-			MakeCraftPlus()
-			PlaceCraftPlus()
-		end)
-		page:HookScript("OnHide", function()
-			SetCraftShown(false)
-		end)
-	end
 	local list = page and page.RecipeList
 	if type(list) == "table" and list.SelectRecipe and hooksecurefunc and not craftListHooked then
 		craftListHooked = true
@@ -602,9 +928,29 @@ craftBoot:RegisterEvent("PLAYER_REGEN_ENABLED")
 craftBoot:SetScript("OnEvent", function(_, event)
 	if event == "TRADE_SKILL_CLOSE" then
 		SetCraftShown(false)
+		SetUseShown(false)
+		RememberUse(nil, nil)
 		return
 	end
+	if event == "TRADE_SKILL_DATA_SOURCE_CHANGED" then
+		tabDirty = true
+		SetUseShown(false)
+	end
 	WatchCraft()
+	PlaceCraftPlus()
+end)
+craftBoot:SetScript("OnUpdate", function(_, elapsed)
+	if not CraftPage() then
+		useTick = 0
+		SetCraftShown(false)
+		SetUseShown(false)
+		return
+	end
+	useTick = useTick + (elapsed or 0)
+	if useTick < 0.25 then
+		return
+	end
+	useTick = 0
 	PlaceCraftPlus()
 end)
 WatchCraft()

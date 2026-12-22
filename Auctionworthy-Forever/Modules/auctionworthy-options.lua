@@ -46,7 +46,7 @@ local TOOLTIP_SECTIONS = {
 	{
 		title = "Waylaid / writ",
 		checks = {
-			{ label = "Waylaid/writ info", key = "waylaidInfo", tip = "On empty Waylaid crates and Craftsman's Writs, show fill-bundle costs before auction values." },
+			{ label = "Waylaid/writ info", key = "waylaidInfo", tip = "On empty Waylaid crates and Craftsman's Writs, show fill-bundle costs before auction values. Profession window: green * after writ recipes, and Writ / Crate lines above the shopping-list +." },
 		},
 	},
 }

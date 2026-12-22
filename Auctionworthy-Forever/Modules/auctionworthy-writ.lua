@@ -282,6 +282,89 @@ local function AddCrateUses(tooltip, needID)
 	end
 end
 
+local byNeedName = {}
+for _, row in pairs(WRITS) do
+	for _, label in ipairs({ row.writ, row.name }) do
+		if type(label) == "string" and label ~= "" then
+			local key = strlower(label)
+			local list = byNeedName[key]
+			if not list then
+				list = {}
+				byNeedName[key] = list
+			end
+			local shown = row.writ or row.name
+			if type(shown) == "string" and shown ~= "" then
+				local found
+				for i = 1, #list do
+					if list[i] == shown then
+						found = true
+						break
+					end
+				end
+				if not found then
+					list[#list + 1] = shown
+				end
+			end
+		end
+	end
+end
+
+function Auctionworthy:WritNamesForRecipeName(name)
+	if not PublicString(name) then
+		return
+	end
+	name = strtrim(name)
+	local prefix, rest = name:match("^([^:]+):%s*(.+)$")
+	if rest and Auctionworthy.IsProfessionWindowTitle and Auctionworthy:IsProfessionWindowTitle(prefix) then
+		name = rest
+	end
+	local list = byNeedName[strlower(name)]
+	if type(list) ~= "table" or #list == 0 then
+		return
+	end
+	return list
+end
+
+function Auctionworthy:WritNamesForItem(itemID)
+	itemID = tonumber(itemID)
+	local list = itemID and byNeed[itemID]
+	if type(list) ~= "table" then
+		return
+	end
+	local names = {}
+	for i = 1, #list do
+		local row = WRITS[list[i]]
+		local name = row and PublicString(row.writ)
+		if name then
+			names[#names + 1] = name
+		end
+	end
+	if #names == 0 then
+		return
+	end
+	return names
+end
+
+function Auctionworthy:CrateNamesForItem(itemID)
+	itemID = tonumber(itemID)
+	local list = itemID and CRATE_USES[itemID]
+	if type(list) ~= "table" then
+		return
+	end
+	local names = {}
+	for i = 1, #list do
+		local meta = CRATE_META[list[i]]
+		local name = meta and PublicString(meta.name)
+		if name then
+			names[#names + 1] = name
+		end
+	end
+	if #names == 0 then
+		return
+	end
+	return names
+end
+
 function Auctionworthy:IsWritLink(link)
 	local itemID = Auctionworthy:ItemID(link)
 	return itemID and WRITS[itemID] and true or false
