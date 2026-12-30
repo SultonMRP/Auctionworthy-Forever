@@ -1,6 +1,6 @@
 -- Chat recipe tooltips: reagent parse -> recipephraser.
 
-local Secret, PublicString, PublicNumber = AuctionworthyStringCheck.Locals()
+local Secret = AuctionworthyStringCheck.Locals()
 
 local PROFESSION_TITLES = {
 	["alchemy:"] = true,
@@ -36,56 +36,6 @@ function Auctionworthy:IsProfessionWindowTitle(plain)
 		return
 	end
 	return PROFESSION_TITLES[t .. ":"] and true or false
-end
-
-local STRATA_RANK = {
-	BACKGROUND = 1,
-	LOW = 2,
-	MEDIUM = 3,
-	HIGH = 4,
-	DIALOG = 5,
-	FULLSCREEN = 6,
-	FULLSCREEN_DIALOG = 7,
-	TOOLTIP = 8,
-}
-
-local STRATA_ABOVE = {
-	"LOW",
-	"MEDIUM",
-	"HIGH",
-	"DIALOG",
-	"FULLSCREEN",
-	"FULLSCREEN_DIALOG",
-	"FULLSCREEN_DIALOG",
-	"FULLSCREEN_DIALOG",
-}
-
-function Auctionworthy:RaiseOverProfession(frame)
-	if type(frame) ~= "table" or not frame.SetFrameStrata then
-		return
-	end
-	local pf = _G.ProfessionsFrame
-	local strata = "MEDIUM"
-	local level = 1
-	if type(pf) == "table" then
-		if type(pf.GetFrameStrata) == "function" then
-			local ok, value = pcall(pf.GetFrameStrata, pf)
-			value = ok and PublicString(value)
-			if value then
-				strata = value
-			end
-		end
-		if type(pf.GetFrameLevel) == "function" then
-			local ok, value = pcall(pf.GetFrameLevel, pf)
-			value = ok and PublicNumber(value)
-			if value then
-				level = value
-			end
-		end
-	end
-	local rank = STRATA_RANK[strupper(strata)] or 3
-	pcall(frame.SetFrameStrata, frame, STRATA_ABOVE[rank] or "DIALOG")
-	pcall(frame.SetFrameLevel, frame, level + 50)
 end
 
 local function Strip(text)

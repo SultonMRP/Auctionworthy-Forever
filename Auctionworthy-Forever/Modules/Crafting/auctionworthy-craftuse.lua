@@ -1,13 +1,23 @@
--- Profession recipe list: green names for writ needs. Lookups only; no quest ping.
+-- Profession recipe list: green * after writ needs. Lookups only; no quest ping.
 
-local _, PublicString, PublicNumber = AuctionworthyStringCheck.Locals()
+local Secret, PublicString, PublicNumber = AuctionworthyStringCheck.Locals()
 
 local GREEN_R, GREEN_G, GREEN_B = 0, 1, 0
 local listHooked
 local boxHooked
-local starHost
 local stars = {}
 local tickAt = 0
+
+local function Locked()
+	if not InCombatLockdown then
+		return false
+	end
+	local ok, locked = pcall(InCombatLockdown)
+	if not ok or Secret(locked) or locked then
+		return true
+	end
+	return false
+end
 
 local function Call(obj, method, ...)
 	if type(obj) ~= "table" or type(obj[method]) ~= "function" then
@@ -152,7 +162,7 @@ local function RowLabel(row)
 		if ok and type(regions) == "table" then
 			for i = 1, #regions do
 				local rg = regions[i]
-				if type(rg) == "table" and Call(rg, "GetObjectType") == "FontString" and rg.GetTextColor and rg.SetTextColor then
+				if type(rg) == "table" and rg ~= stars[row] and Call(rg, "GetObjectType") == "FontString" and rg.GetTextColor and rg.SetTextColor then
 					if PublicString(Call(rg, "GetText")) then
 						return rg
 					end
@@ -165,34 +175,8 @@ local function RowLabel(row)
 	end
 end
 
-local function MakeStarHost()
-	if starHost then
-		return starHost
-	end
-	starHost = CreateFrame("Frame", "AuctionworthyCraftUseStars", UIParent)
-	starHost:SetAllPoints(UIParent)
-	starHost:EnableMouse(false)
-	if starHost.SetMouseMotionEnabled then
-		starHost:SetMouseMotionEnabled(false)
-	end
-	if starHost.SetClipsChildren then
-		starHost:SetClipsChildren(false)
-	end
-	starHost:SetFrameStrata("DIALOG")
-	starHost:Hide()
-	return starHost
-end
-
-local function RaiseStarHost()
-	MakeStarHost()
-	starHost:SetAllPoints(UIParent)
-	if Auctionworthy.RaiseOverProfession then
-		Auctionworthy:RaiseOverProfession(starHost)
-	end
-end
-
 local function SetStarShown(star, shown)
-	if not star then
+	if not star or Locked() then
 		return
 	end
 	if shown then
@@ -207,8 +191,11 @@ local function RowStar(row)
 	if star then
 		return star
 	end
-	MakeStarHost()
-	local ok, fs = pcall(starHost.CreateFontString, starHost, nil, "OVERLAY", "GameFontHighlight")
+	-- Owned by the row so it stacks and clips with the recipe list.
+	if Locked() or type(row.CreateFontString) ~= "function" then
+		return
+	end
+	local ok, fs = pcall(row.CreateFontString, row, nil, "OVERLAY", "GameFontHighlight")
 	if not ok or type(fs) ~= "table" then
 		return
 	end
@@ -329,22 +316,17 @@ local function HideAllStars()
 	for _, star in pairs(stars) do
 		SetStarShown(star, false)
 	end
-	if starHost then
-		starHost:Hide()
-	end
 end
 
 local function PaintList()
-	local page = CraftPage()
-	if not page then
-		HideAllStars()
+	if Locked() then
 		return
 	end
-	RaiseStarHost()
-	for _, star in pairs(stars) do
-		SetStarShown(star, false)
+	HideAllStars()
+	local page = CraftPage()
+	if not page then
+		return
 	end
-	starHost:Show()
 	local rows = ListRows(page)
 	for i = 1, #rows do
 		PaintLabel(rows[i])
@@ -369,6 +351,9 @@ local function WatchBox(box)
 end
 
 local function WatchList()
+	if Locked() then
+		return
+	end
 	local page = CraftPage()
 	if not page then
 		return
@@ -388,14 +373,20 @@ boot:RegisterEvent("TRADE_SKILL_SHOW")
 boot:RegisterEvent("TRADE_SKILL_CLOSE")
 boot:RegisterEvent("TRADE_SKILL_LIST_UPDATE")
 boot:RegisterEvent("TRADE_SKILL_DATA_SOURCE_CHANGED")
+boot:RegisterEvent("PLAYER_REGEN_ENABLED")
+boot:RegisterEvent("PLAYER_REGEN_DISABLED")
 boot:SetScript("OnEvent", function(_, event)
-	if event == "TRADE_SKILL_CLOSE" then
+	-- Clear before lockdown so recycled rows cannot carry a frozen star.
+	if event == "TRADE_SKILL_CLOSE" or event == "PLAYER_REGEN_DISABLED" then
 		HideAllStars()
 		return
 	end
 	WatchList()
 end)
 boot:SetScript("OnUpdate", function(self, elapsed)
+	if Locked() then
+		return
+	end
 	if not CraftPage() then
 		tickAt = 0
 		HideAllStars()

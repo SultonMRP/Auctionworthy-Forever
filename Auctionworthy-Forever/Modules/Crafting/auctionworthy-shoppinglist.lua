@@ -532,27 +532,44 @@ local function OnCraftPlusClick()
 	SendList(title, reagents)
 end
 
+local function Locked()
+	if not InCombatLockdown then
+		return false
+	end
+	local ok, locked = pcall(InCombatLockdown)
+	if not ok or Secret(locked) or locked then
+		return true
+	end
+	return false
+end
+
+-- Child of the crafting page so it shares that window's strata and stacking order.
 local function MakeHost()
 	if host then
 		return host
 	end
-	host = CreateFrame("Frame", "AuctionworthyCraftUseHost", UIParent)
+	local page = CraftPage()
+	if not page or Locked() then
+		return
+	end
+	host = CreateFrame("Frame", "AuctionworthyCraftUseHost", page)
 	host:SetSize(24, 24)
 	host:EnableMouse(false)
-	if host.SetClipsChildren then
-		host:SetClipsChildren(false)
-	end
-	host:SetFrameStrata("DIALOG")
 	host:Hide()
 	return host
 end
 
-local function RaiseHost()
+local function RaiseHost(page, createAll)
 	if not host then
 		return
 	end
-	if Auctionworthy.RaiseOverProfession then
-		Auctionworthy:RaiseOverProfession(host)
+	local level = PublicNumber(Call(createAll, "GetFrameLevel")) or PublicNumber(Call(page, "GetFrameLevel")) or 1
+	local formLevel = PublicNumber(Call(page.SchematicForm, "GetFrameLevel"))
+	if formLevel and formLevel > level then
+		level = formLevel
+	end
+	if host:GetFrameLevel() ~= level + 5 then
+		host:SetFrameLevel(level + 5)
 	end
 end
 
@@ -563,7 +580,6 @@ local function SyncHost()
 	local plusOn = craftButton and craftButton.IsShown and craftButton:IsShown()
 	local textOn = useLabel and useLabel.IsShown and useLabel:IsShown()
 	if plusOn or textOn then
-		RaiseHost()
 		host:Show()
 	else
 		host:Hide()
@@ -571,7 +587,7 @@ local function SyncHost()
 end
 
 local function SetCraftShown(shown)
-	if not craftButton then
+	if not craftButton or Locked() then
 		return
 	end
 	if shown then
@@ -583,7 +599,7 @@ local function SetCraftShown(shown)
 end
 
 local function SetUseShown(shown)
-	if not useLabel then
+	if not useLabel or Locked() then
 		return
 	end
 	if shown then
@@ -756,7 +772,9 @@ local function MakeCraftPlus()
 	if craftButton then
 		return
 	end
-	MakeHost()
+	if not MakeHost() then
+		return
+	end
 	local btn = CreateFrame("Button", "AuctionworthyCraftShopButton", host)
 	btn:SetSize(24, 24)
 	btn:SetPoint("CENTER")
@@ -781,7 +799,9 @@ local function MakeUseLabel()
 	if useLabel then
 		return
 	end
-	MakeHost()
+	if not MakeHost() then
+		return
+	end
 	local fs = host:CreateFontString("AuctionworthyCraftUseLabel", "OVERLAY", "GameFontHighlightSmall")
 	fs:SetJustifyH("LEFT")
 	fs:SetJustifyV("BOTTOM")
@@ -875,14 +895,18 @@ local function PlaceUseLabel(page, createAll, recipeID, recipeName, reagents, re
 end
 
 local function PlaceCraftPlus()
+	if Locked() then
+		return
+	end
 	MakeCraftPlus()
 	local page = CraftPage()
 	local createAll = CreateAllButton(page)
-	if not page or not createAll then
+	if not page or not createAll or not host then
 		SetCraftShown(false)
 		SetUseShown(false)
 		return
 	end
+	RaiseHost(page, createAll)
 	local _, reagents, recipeID, recipeName, resultID = RecipeFromCraft()
 	if type(reagents) == "table" and #reagents > 0 and craftButton then
 		host:ClearAllPoints()
@@ -899,6 +923,9 @@ local function PlaceCraftPlus()
 end
 
 local function WatchCraft()
+	if Locked() then
+		return
+	end
 	local f = _G.ProfessionsFrame
 	if type(f) ~= "table" then
 		return
@@ -925,7 +952,13 @@ craftBoot:RegisterEvent("TRADE_SKILL_CLOSE")
 craftBoot:RegisterEvent("TRADE_SKILL_LIST_UPDATE")
 craftBoot:RegisterEvent("TRADE_SKILL_DATA_SOURCE_CHANGED")
 craftBoot:RegisterEvent("PLAYER_REGEN_ENABLED")
+craftBoot:RegisterEvent("PLAYER_REGEN_DISABLED")
 craftBoot:SetScript("OnEvent", function(_, event)
+	if event == "PLAYER_REGEN_DISABLED" then
+		-- Clear before lockdown so a frozen line cannot outlive its recipe.
+		SetUseShown(false)
+		return
+	end
 	if event == "TRADE_SKILL_CLOSE" then
 		SetCraftShown(false)
 		SetUseShown(false)
@@ -940,6 +973,9 @@ craftBoot:SetScript("OnEvent", function(_, event)
 	PlaceCraftPlus()
 end)
 craftBoot:SetScript("OnUpdate", function(_, elapsed)
+	if Locked() then
+		return
+	end
 	if not CraftPage() then
 		useTick = 0
 		SetCraftShown(false)

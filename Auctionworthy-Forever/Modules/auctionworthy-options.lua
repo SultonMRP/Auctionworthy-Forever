@@ -20,7 +20,7 @@ local TOOLTIP_SECTIONS = {
 	{
 		title = "Recipes",
 		checks = {
-			{ label = "Recipe phrasing", key = "recipePhrase", tip = "On patterns and profession recipes: Result for the crafted item. Hold Shift for Material (AH) and Material (Vendor). Unlimited vendor mats (thread, dye) stay on Vendor; limited vendor stock is not used." },
+			{ label = "Recipe phrasing", key = "recipePhrase", tip = "On patterns and profession recipes: Result for the crafted item. Hold Shift for Material (AH) and Material (Vendor). Unlimited vendor mats (thread, dye) stay on Vendor. Leather, herbs, and limited vendor stock count as AH." },
 		},
 	},
 	{
